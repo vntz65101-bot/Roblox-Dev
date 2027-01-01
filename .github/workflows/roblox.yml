@@ -1,5 +1,12 @@
 name: Roblox - mapa de teste
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'build.py'
+      - 'publish.py'
+      - 'test_publish.py'
+      - '.github/workflows/roblox.yml'
   workflow_dispatch:
     inputs:
       mode:
@@ -28,7 +35,7 @@ jobs:
           python3 build.py
           python3 -m unittest -v test_publish.py
       - name: Enviar ao Roblox
-        if: inputs.mode != 'validar'
+        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'save' || inputs.mode == 'publish')
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
