@@ -1,0 +1,36 @@
+name: Roblox - mapa de teste
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'validar (sem envio), save (rascunho), publish (atualizar versão do place privado)'
+        type: choice
+        options:
+          - validar
+          - save
+          - publish
+        default: validar
+permissions:
+  contents: read
+concurrency:
+  group: roblox-test-place
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Gerar e testar o mapa
+        run: |
+          python3 build.py
+          python3 -m unittest -v test_publish.py
+      - name: Enviar ao Roblox
+        if: inputs.mode != 'validar'
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+          UPLOAD_MODE: ${{ inputs.mode }}
+        run: python3 publish.py
