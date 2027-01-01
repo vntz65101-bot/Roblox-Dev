@@ -83,10 +83,24 @@ local function assign(f,id,x,y,z,vx,vy,vz)
     local k=1/(S.rate*p.size)
     f.vx,f.vy,f.vz=vx*k,vy*k,vz*k
     f.r=max(1e-8,norm(f.px,f.py,f.pz))
+    f.reserve=nil
     f.speed=norm(f.vx,f.vy,f.vz)
     f.vr=(f.vx*f.px+f.vy*f.py+f.vz*f.pz)/f.r
     f.theta=math.atan2(f.px,f.pz)
     f.clock=(A.bodies[id].kind=="hole" or A.bodies[id].kind=="quasar") and sqrt(max(0,1-1/f.r)) or 1
+end
+-- Keep the release continuous. The pad rockets burn out over at most
+-- 8 simulation seconds, instead of granting an instant kick in velocity.
+function N.handover(b,f)
+    if b.land and f.r<1.02 then f.reserve=.49*(1-smooth((f.r-1)/.02)) end
+end
+-- Predict whether the osculating orbit actually intersects the surface.
+-- Merely crossing below an altitude on a shallow fly-by is not a landing.
+function N.approach(b,f)
+    if not b.land or f.r>1.043 or f.vr>=0 then return false end
+    if f.assist=="land" or f.r<=1.0001 then return true end
+    local h2=f.r*f.r*max(0,f.speed^2-f.vr^2)
+    return f.speed^2+2*S.gravity(b,1)*(1-1/f.r)>h2+1e-7
 end
 function N.rebase(f,old,new)
     local x,y,z=N.world(old,f)
@@ -113,23 +127,91 @@ function N.launch(b,f,t)
 end
 -- An optional, interruptible transfer. The same position is used by the
 -- instruments, starfield, pilot, manual takeover, and the saved flight.
+local function perpendicular(x,y,z)
+    if abs(y)<.8 then return unit(-z,0,x) end
+    return unit(0,z,-y)
+end
+-- Bend the cruise line away from any body it would cross, including the
+-- previous attractor when the pilot starts a route in interstellar space.
+-- Offsets are perpendicular to the course, so distance along it never reverses.
+local function crossings(trip)
+    local x,y,z=trip.ex,trip.ey,trip.ez
+    local dx,dy,dz=trip.tx-x,trip.ty-y,trip.tz-z
+    local len=norm(dx,dy,dz)
+    local u,v,w=unit(dx,dy,dz)
+    trip.len=len
+    for _,point in pairs(N.points) do
+        local a,b,c=x-point.x,y-point.y,z-point.z
+        local along=-(a*u+b*v+c*w)
+        if along>0 and along<len then
+            local ax,ay,az=a+along*u,b+along*v,c+along*w
+            local miss=norm(ax,ay,az)
+            local radius=point.size*2
+            if miss<radius then
+                if miss<1e-6 then ax,ay,az=perpendicular(u,v,w)
+                else ax,ay,az=unit(ax,ay,az) end
+                local shift=radius-miss
+                trip.bends=trip.bends or {}
+                table.insert(trip.bends,{along,min(along,len-along,radius*4),ax*shift,ay*shift,az*shift})
+            end
+        end
+    end
+end
 function N.plan(from,f,to)
     local ox,oy,oz=N.world(from,f)
     local w=N.points[to]
     local rx,ry,rz=unit(ox-w.x,oy-w.y,oz-w.z)
-    local h=A.bodies[to].kind=="hole" and 6.4 or 3.7
+    local h=(A.bodies[to].kind=="hole" or A.bodies[to].kind=="quasar") and 6.4 or 3.7
     local tx,ty,tz=w.x+rx*w.size*h,w.y+ry*w.size*h,w.z+rz*w.size*h
     local distance=norm(tx-ox,ty-oy,tz-oz)
-    local scale=max(5,min(48,2*f.r))*N.points[from].size
-    local dx,dy,dz=unit(f.px,f.py,f.pz)
     local duration=S.transit(A.bodies[from],A.bodies[to])
     local _,gal=N.region(ox,oy,oz)
     if gal~=A.bodies[to].gal then duration=1200
     elseif from==to then duration=distance>2000 and 600 or 180 end
-    return {ox=ox,oy=oy,oz=oz,tx=tx,ty=ty,tz=tz,dx=dx*scale,dy=dy*scale,dz=dz*scale,
+    local trip={ox=ox,oy=oy,oz=oz,tx=tx,ty=ty,tz=tz,ex=ox,ey=oy,ez=oz,
             duration=duration,from=from,to=to,elapsed=0,auto=true}
+    -- Depart on a rising arc over the surface, even when the destination
+    -- lies exactly behind a planet. Save its basis to resume continuously.
+    if from~=to and f.r<10 then
+        local p=N.points[from]
+        local dx,dy,dz=unit(f.px,f.py,f.pz)
+        local ux,uy,uz=unit(tx-p.x,ty-p.y,tz-p.z)
+        local dot=math.clamp(dx*ux+dy*uy+dz*uz,-1,1)
+        local ax,ay,az=unit(ux-dot*dx,uy-dot*dy,uz-dot*dz)
+        if abs(dot)>1-1e-14 then ax,ay,az=perpendicular(dx,dy,dz) end
+        local clearance=min(distance*.24,3.8*p.size)
+        local r=f.r*p.size
+        trip.ex,trip.ey,trip.ez=p.x+ux*(r+clearance),p.y+uy*(r+clearance),p.z+uz*(r+clearance)
+        trip.arc={dx,dy,dz,ax,ay,az,math.acos(dot),r,clearance,min(68,duration*.18)}
+    end
+    crossings(trip)
+    return trip
 end
 local function route(trip,t)
+    if trip.ex then
+        local arc=trip.arc
+        local offset=arc and arc[10] or 0
+        if t<offset then
+            local p=N.points[trip.from]
+            local phase=smooth(t/offset)
+            local r=arc[8]+arc[9]*phase
+            local c,s=cos(arc[7]*phase)*r,sin(arc[7]*phase)*r
+            return p.x+c*arc[1]+s*arc[4],p.y+c*arc[2]+s*arc[5],p.z+c*arc[3]+s*arc[6]
+        end
+        local u=math.clamp((t-offset)/(trip.duration-offset),0,1)
+        local p=u*u*u*(10-15*u+6*u*u)
+        local x=trip.ex+(trip.tx-trip.ex)*p
+        local y=trip.ey+(trip.ty-trip.ey)*p
+        local z=trip.ez+(trip.tz-trip.ez)*p
+        if trip.bends then
+            for _,b in ipairs(trip.bends) do
+                local weight=smooth(1-abs(p*trip.len-b[1])/b[2])
+                x=x+b[3]*weight y=y+b[4]*weight z=z+b[5]*weight
+            end
+        end
+        return x,y,z
+    end
+    -- Retain the path for saved V9 journeys already underway.
     local u=math.clamp(t/trip.duration,0,1)
     local p=u*u*u*(10-15*u+6*u*u)
     local hump=math.min(1,u*8)
@@ -194,17 +276,14 @@ function N.cruise(id,f,dt)
     if dist<speed*dt+9 or d<speed*dt+9 then
         -- Swept collision check. A fast crossing can miss the end-point sphere.
         local best,hit=2,nil
-        local len2=max(.000000001,vx*vx+vy*vy+vz*vz)
         for _,key in ipairs(A.ids) do
             local m=N.points[key]
             local tx,ty,tz=x-m.x,y-m.y,z-m.z
-            local dot=tx*vx+ty*vy+tz*vz
-            local entry=m.size*(A.bodies[key].land and 1.042 or 1)
-            local disc=dot*dot-len2*(tx*tx+ty*ty+tz*tz-entry*entry)
-            if dot<0 and disc>=0 then
-                local t=max(0,(-dot-sqrt(disc))/len2)
-                if t<=1 and t<best then hit=key best=t end
+            local t=S.contact(tx,ty,tz,vx,vy,vz,m.size)
+            if t and A.bodies[key].land then
+                t=S.contact(tx,ty,tz,vx,vy,vz,m.size*1.042) or t
             end
+            if t and t<best then hit=key best=t end
         end
         if hit then
             if hit~=id then N.rebase(f,id,hit) end
@@ -220,21 +299,32 @@ end
 -- Aerobraking / landing jets use the current surface normal. The player can
 -- abort by pointing out and applying thrust. No translation back to orbit.
 function N.enter(f)
-    f.descent=0 f.auto=false f.assist=nil f.launch=nil
+    f.descent=0 f.auto=false f.assist=nil f.launch=nil f.reserve=nil
     f.startH=max(.00001,f.r-1)
     f.nx,f.ny,f.nz=unit(f.px,f.py,f.pz)
+    -- Residual crossrange is flown out along a great circle as the
+    -- retro-rockets bleed speed. Preserve the impact hemisphere.
+    f.entryX,f.entryY,f.entryZ=f.nx,f.ny,f.nz
+    local u,v,w=f.vx-f.nx*f.vr,f.vy-f.ny*f.vr,f.vz-f.nz*f.vr
+    f.driftX,f.driftY,f.driftZ=unit(u,v,w)
+    f.arc=min(.235,norm(u,v,w)*S.rate*48/(6*f.r))
     f.wind=math.clamp(f.speed*.5,.22,1)
 end
 function N.descend(b,f,dt)
-    local before=f.r
     f.descent=min(1,f.descent+dt/48)
     local t=f.descent
+    local angle=f.arc*(1-(1-t)^6)
+    local c,s=cos(angle),sin(angle)
+    f.nx,f.ny,f.nz=f.entryX*c+f.driftX*s,f.entryY*c+f.driftY*s,f.entryZ*c+f.driftZ*s
     f.r=1+f.startH*(1-t)^3.1
     f.px,f.py,f.pz=f.nx*f.r,f.ny*f.r,f.nz*f.r
-    f.vr=(f.r-before)/max(.00001,dt*S.rate)
-    f.vx,f.vy,f.vz=f.nx*f.vr,f.ny*f.vr,f.nz*f.vr
-    f.speed=abs(f.vr) f.power=.08+.8*smooth((t-.63)/.35)
-    f.plasma=b.kind~="lunar" and f.wind*sin(math.pi*min(1,t*1.69))^2 or 0
+    f.vr=-3.1*f.startH*(1-t)^2.1/(48*S.rate)
+    local tangential=6*f.arc*f.r*(1-t)^5/(48*S.rate)
+    f.vx=f.nx*f.vr+(f.driftX*c-f.entryX*s)*tangential
+    f.vy=f.ny*f.vr+(f.driftY*c-f.entryY*s)*tangential
+    f.vz=f.nz*f.vr+(f.driftZ*c-f.entryZ*s)*tangential
+    f.speed=norm(f.vx,f.vy,f.vz) f.power=.08+.8*smooth((t-.63)/.35)
+    f.plasma=S.air(b,1)>0 and f.wind*sin(math.pi*min(1,t*1.69))^2 or 0
     f.t=f.t+dt*S.rate
     return t>=1
 end

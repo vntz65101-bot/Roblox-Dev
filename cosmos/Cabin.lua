@@ -54,13 +54,20 @@ function Cabin.new(parent)
     box(g,C(0,3.19,-4.9),V(8,.66,.81),ink,metal)
     box(g,C(0,-3.09,-4.39)*R(-.23,0,0),V(7,2.28,1.45),slate,metal)
     box(g,C(0,-1.93,-4.68)*R(-.15,0,0),V(5.74,.18,1.29),ink,metal)
-    local left=display(g,C(-1.58,-2.34,-4.02)*R(-.24,.18,0),"01   SISTEMAS",amber)
-    local right=display(g,C(1.58,-2.34,-4.02)*R(-.24,-.18,0),"02   NAVEGAÇÃO",lit)
+    local left=display(g,C(-1.55,-1.83,-4.05)*R(-.29,.16,0),"01   SISTEMAS",amber)
+    local right=display(g,C(1.55,-1.83,-4.05)*R(-.29,-.16,0),"02   GPS",lit)
+    local middle=C(0,-1.84,-4.07)*R(-.26,0,0)
+    box(g,middle,V(1.05,1.01,.2),ink,metal)
+    ring(g,middle*C(0,0,.129)*R(math.pi*.5,0,0),.38,.016,lit,neon,32)
+    box(g,middle*C(0,0,.156),V(.06,.06,.013),ceramic,neon)
+    local beacon=box(g,middle*C(0,0,.16),V(.064,.064,.02),amber,neon)
     local cap=box(g,C(0,2.8,-4.4),V(.29,.06,.46),lit,neon)
     M.new("PointLight",cap,{Range=9,Color=M.c(0x88c8e1),Brightness=.6,Shadows=false})
     local last=0
     return function(pose,view,f,t)
         g:PivotTo(pose)
+        beacon.Transparency=(f.inside or f.wreck) and 1 or 0
+        beacon.CFrame=pose*middle*C(view.gpsX or 0,view.gpsY or 0,.165)
         if t-last>.12 then
             last=t
             left(string.format("MOTOR %03d%%",math.floor(f.power*100)),string.format("TÉRMICO  %02d%%",math.floor(f.heat)),f.power)

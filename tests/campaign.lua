@@ -289,6 +289,29 @@ for i=1,481 do
 end
 assert(f2.r==1)
 print("High-speed Earth interception, monotonic descent and touchdown OK")
+op("admin","entry",nil,other)
+assert(not other.state.lab and other.state.mode=="menu")
+op("admin","entry") step(1)
+assert(p.state.mode=="orbit" and p.state.body=="earth" and not p.tick.f.descent and p.tick.f.vr<0)
+step(60)
+assert(p.tick.f.descent and p.tick.f.pz>1 and p.state.launch)
+local start=p.tick.f.r
+op("helm",{0,-1,0,0,0,0}) step(1)
+assert(not p.tick.f.descent and p.tick.f.vr>0 and p.tick.f.r>start)
+op("admin","entry") step(1)
+local loads=p.loadCount
+local lastHeight=1.095
+local descending=false
+for i=1,610 do
+    step(1)
+    if p.state.mode=="ground" then break end
+    assert(p.tick.f.r<=lastHeight and p.tick.f.pz>.99)
+    lastHeight=p.tick.f.r
+    if p.tick.f.descent then descending=true end
+end
+assert(descending and p.state.mode=="ground" and p.state.body=="earth" and p.loadCount==loads)
+assert(p.r.Position.Z==6 and p.r.Position.Y<65)
+print("Lab reentry: restricted, manual go-around and direct touchdown without loading screen OK")
 op("admin","fly","MW-7") step(1)
 local enemyhp=p.tick.f.enemy
 op("helm",{0,0,0,3,0,0}) op("fire") step(1)
@@ -300,7 +323,7 @@ print("Off-axis shots miss; centred shots hit")
 op("admin","close") chapter(16)
 op("admin","open") op("admin","launch")
 step(751)
-assert(p.state.mode=="orbit")
+assert(p.state.mode=="orbit" and not p.state.launch)
 local already,system,vacuum=false,false,false
 for i=1,8200 do
     op("helm",{0,1,0,0,0,0}) step(1)

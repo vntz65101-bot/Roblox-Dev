@@ -103,7 +103,9 @@ local function gravity(p)
         force.Force=V(0,r.AssemblyMass*workspace.Gravity*(1-g),0)
     end
     if hum then
-        hum.WalkSpeed=(p.fast and 65 or p.d.craft.boots and 36 or 26)/math.max(.94,g^.19)
+        local pos=r.Position-p.z.o
+        local deck=p.d.craft.ship and math.abs(pos.X)<8 and pos.Z>=-15 and pos.Z<21 and pos.Y<66
+        hum.WalkSpeed=deck and 14 or (p.fast and 65 or p.d.craft.boots and 36 or 26)/math.max(.94,g^.19)
         hum.UseJumpPower=true
         hum.JumpPower=math.min(31,math.sqrt(2*workspace.Gravity*g*74))
     end
@@ -112,7 +114,8 @@ local function place(p,site)
     local r=root(p)
     if not r or not p.z then return end
     local pos=p.z.o+V(site.x,site.y+5,site.z+6)
-    r.CFrame=CFrame.lookAt(pos,pos+V(0,0,-1))
+    local cabin=site.kind=="landing" and p.d.craft.ship
+    r.CFrame=CFrame.lookAt(pos,pos+V(0,0,cabin and 1 or -1))
     r.AssemblyLinearVelocity=Vector3.zero r.AssemblyAngularVelocity=Vector3.zero
 end
 local function depart(p)
@@ -162,7 +165,7 @@ local function arrive(p)
     if f.r>10 or f.launch then return end
     if not p.d.visited[p.body] then p.d.visited[p.body]=true state(p) end
     if A.bodies[p.body].kind=="station" and not p.d.done[p.body] and not f.raiders then
-        f.raiders=3 f.enemy=104 f.duel=0 f.reload=4
+        f.raiders=3 f.enemy=104 f.duel=0 f.reload=4 f.aiming=nil
     end
 end
 local function plunge(f)
@@ -199,6 +202,7 @@ end
 local function approach(p)
     local f,b=p.f,A.bodies[p.body]
     N.enter(f)
+    if p.z and p.z.b.id~=b.id then release(p) end
     if not p.z then
         p.z=T.get(b,p.real~=nil)
         p.z.users=p.z.users+1
@@ -234,7 +238,7 @@ local function cancel(p)
     local wasAuto=f.auto or f.assist
     if f.launch then
         -- Lift reserve for safe handover close to the launch rail.
-        if f.r<1.012 then f.vy=max(f.vy,.31) end
+        N.handover(A.bodies[p.body],f)
         f.launch=nil
     end
     if p.mode=="route" then
@@ -266,7 +270,7 @@ local function damage(p,n)
     if p.hp<=0 then
         p.d.loss=p.d.loss+1
         p.hp=shield(p) p.air=oxygen(p) p.invul=now+5
-        if p.z then place(p,p.z.points.landing) p.puzzle=nil
+        if p.mode=="ground" and p.z then place(p,p.z.points.landing) p.puzzle=nil
         elseif p.f then
             p.f.wreck=true p.f.auto=false p.f.assist=nil p.f.power=0
             p.f.raiders=nil p.f.alert=nil
@@ -315,8 +319,12 @@ local function fire(p,now)
         f.enemy=f.enemy-dmg
         if f.enemy<=0 then
             f.raiders=f.raiders-1 p.d.kills=p.d.kills+1
-            if f.raiders<=0 then f.raiders=nil f.enemy=nil complete(p)
-            else f.enemy=106+24*(3-f.raiders) end
+            send(p,"detonate")
+            if f.raiders<=0 then f.raiders=nil f.enemy=nil f.alert=nil complete(p)
+            else
+                f.enemy=(113+31*(3-f.raiders))*(.8+.14*p.d.diff)
+                f.duel=f.duel+2.33 f.reload=2.8 f.alert=false
+            end
         end
         return
     end
@@ -338,6 +346,7 @@ local function fire(p,now)
     z.battle.seen[p]=true
     for _,q in pairs(profiles) do if q.z==z then send(q,"laser",p.plr.UserId,V(target.x,target.y,target.z)) end end
     if target.hp<=0 then
+        for _,q in pairs(profiles) do if q.z==z and not q.f then send(q,"detonate",V(target.x,target.y,target.z),target.boss) end end
         table.remove(z.enemies,best)
         p.d.kills=p.d.kills+1 p.d.inv[1]=p.d.inv[1]+1 state(p)
     elseif target.boss and target.phase<3 and target.hp<target.max*(1-target.phase*.33) then
@@ -472,6 +481,10 @@ local function build(p,i)
     if i==1 or i==2 or i==7 then
         if #d.bases>=40 then note(p,"Limite de instalações atingido.") return end
         local pos=r.Position-p.z.o+r.CFrame.LookVector*18
+        if abs(pos.X)<27 and abs(pos.Z)<26 then
+            -- Keep the landing pad and ramp clear of player structures.
+            pos=pos+V(pos.X<=0 and -31 or 31,0,0)
+        end
         local y=A.zoneHeight(p.z.b,p.z.points,pos.X,pos.Z)
         if (A.wet(p.z.b) and y<A.sea) or math.abs(pos.X)>900 or math.abs(pos.Z)>900 then note(p,"Procure solo seco e firme.") return end
         for _,m in ipairs(d.bases) do
@@ -516,6 +529,13 @@ local function lab(p,action,param)
         p.d.craft.ship=true
         if p.mode=="ground" and p.body=="earth" then liftOff(p) return end
         land(p,"earth") note(p,"Terra • decole na plataforma.") return
+    elseif action=="entry" then
+        -- Start in free flight, before the descent trigger, with no lateral motion.
+        p.d.craft.ship=true
+        orbit(p,"earth")
+        local f=p.f
+        f.pz=1.094 f.r=f.pz f.vx=0 f.vz=-.07 f.speed=.07 f.vr=-.07 f.h=0
+        p.goal="earth" state(p) return
     elseif action=="edge" then
         p.d.craft.ship=true
         orbit(p,"earth")
@@ -710,13 +730,12 @@ local function tick(p,dt,now)
                 if (f.r>8 and (not f.assist or f.assist=="brake")) or f.speed*S.rate>6 then
                     p.body,alive=N.cruise(p.body,f,step)
                 else
-                    local infall=(b.kind=="hole" or b.kind=="quasar") and not f.auto
-                    alive,result=S.step(b,f,step*S.rate*(infall and 2 or 1))
+                    alive,result=S.step(b,f,step*S.rate*S.timeScale(b,f))
                 end
-                if not alive or result or A.bodies[p.body].land and f.r<1.043 and f.vr<-.009 then break end
+                if not alive or result or N.approach(A.bodies[p.body],f) then break end
             end
             b=A.bodies[p.body]
-            if b.land and (result=="land" or not alive or f.r<1.043 and f.vr<-.009) then
+            if b.land and (result=="land" or not alive or N.approach(b,f)) then
                 approach(p)
             elseif not alive then
                 local hole=b.kind=="hole" or b.kind=="quasar"
@@ -736,7 +755,7 @@ local function tick(p,dt,now)
             if p.body~=id then state(p) end
         end
         b=A.bodies[p.body]
-        if p.pad and not f.descent and (f.r-1)*S.radiusKm(b)>5 then finishPad(p) end
+        if p.pad and not f.descent and (f.r-1)*S.radiusKm(b)>5 then finishPad(p) state(p) end
         if p.mode=="orbit" and not f.wreck and not f.inside and not f.descent and not f.launch then
             arrive(p)
             local hot=f.plasma>.62 or ((b.kind=="star" or b.kind=="giant") and f.r<2.22) or (b.kind=="gas" and f.r<1.46) or
@@ -747,10 +766,17 @@ local function tick(p,dt,now)
             if f.raiders then
                 f.duel=f.duel+dt
                 f.reload=f.reload-dt
-                f.alert=f.reload<1.12
+                local urgency=(3-f.raiders)*.12+.12*(p.d.diff-1)
+                f.alert=f.reload<1.32-urgency
+                if f.alert and not f.aiming then
+                    f.aiming=true
+                    send(p,"lock")
+                end
                 if f.reload<=0 then
-                    f.reload=3.92-.23*p.d.diff
-                    if abs(f.tx)>.62 or abs(f.lift or 0)>.62 then note(p,"Disparo desviado")
+                    f.reload=3.95-.32*p.d.diff-.31*(3-f.raiders)
+                    f.aiming=nil
+                    send(p,"incoming")
+                    if now<p.invul or abs(f.tx)>.62 or abs(f.lift or 0)>.62 then note(p,"Disparo desviado")
                     else damage(p,32) end
                 end
             end

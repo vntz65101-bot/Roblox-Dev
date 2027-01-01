@@ -31,7 +31,7 @@ class TestUpload(unittest.TestCase):
             ("ServerScriptService","Script","Expedition","cosmos/Expedition.server.lua"),
             ("ServerScriptService","ModuleScript","Landmass","cosmos/Landmass.lua"),
         ]
-        for name in "Art Atlas Cosmos Field HUD Navigator Helm Instruments Coast Cabin Globe Phenomena Land Music OrbitSim Quest Orbit Stardust".split():
+        for name in "Art Atlas Stratosphere Ibis Cosmos Field HUD Navigator Helm Instruments Coast Cabin Globe Phenomena Land Music OrbitSim Quest Orbit Stardust".split():
             folder="src" if name in ("Orbit","Stardust") else "cosmos"
             components.append(("ReplicatedStorage","ModuleScript",name,f"{folder}/{name}.lua"))
         for service,kind,name,file in components:

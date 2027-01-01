@@ -1,4 +1,6 @@
 local A=require(script.Parent:WaitForChild("Atlas"))
+local Ibis=require(script.Parent:WaitForChild("Ibis"))
+local P=require(script.Parent:WaitForChild("Phenomena"))
 local art=require(script.Parent:WaitForChild("Art"))
 local V,C,R=Vector3.new,CFrame.new,CFrame.Angles
 local box,ball,disc,ring=art.box,art.ball,art.disc,art.ring
@@ -45,16 +47,16 @@ local function point(g,p,b,cf)
         disc(g,cf*C(0,.2,0),16,.32,ink,metal)
         ring(g,cf*C(0,.46,0),13,.29,gold,neon)
         for _,s in ipairs({-1,1}) do
-            box(g,cf*C(s*11,2,0),V(.54,6,1.4),ink,metal)
-            box(g,cf*C(s*11,5,0),V(.69,1,1.52),blue,neon)
+            box(g,cf*C(s*16,2,12),V(.54,6,1.4),ink,metal)
+            box(g,cf*C(s*16,5,12),V(.69,1,1.52),blue,neon)
         end
-        outpost(g,cf*C(16,0,11),"tent")
+        outpost(g,cf*C(30,0,13),"tent")
         for i=1,28 do
             local rim=cf*R(0,i*pi/14,0)*C(0,.54,14.6)
             box(g,rim,V(.22,.06,i%7==0 and 1.94 or .81),i%7==0 and blue or milk,metal)
         end
         for _,sg in ipairs({-1,1}) do
-            local pole=cf*C(21*sg,0,-15)
+            local pole=cf*C(27*sg,0,-20)
             for _,u in ipairs({-1,1}) do box(g,pole*C(1.6*u,17,0),V(.52,35,.52),ink,metal) end
             for j=1,9 do
                 box(g,pole*C(0,3.7*j,0),V(3.8,.52,1.2),j%3==1 and gold or milk,metal)
@@ -86,10 +88,17 @@ local function point(g,p,b,cf)
             end
         end
     elseif k=="secret" or k=="vault" then
-        for j=1,5 do
-            local t=cf*C(0,0,-j*4)
-            box(g,t*C(0,11,0),V(21,3,4),ink,rock)
-            for _,s in ipairs({1,-1}) do box(g,t*C(s*9,5,0),V(3,13,4),ink,rock) end
+        -- Walkable rock gallery with a wide opening. The signal is visible at the mouth.
+        for j=1,7 do
+            local t=cf*C(0,0,-j*3.3)
+            local roof=box(g,t*C(0,12,0)*R(.07,0,.13*sin(j)),V(25,4,5),ink,rock)
+            roof.CanQuery=true roof.CanCollide=true
+            for _,s in ipairs({-1,1}) do
+                local wall=box(g,t*C(s*10.6,5,0)*R(0,.1,.1*s),V(4,14,4),b.color,rock)
+                wall.CanQuery=true wall.CanCollide=true
+                box(g,t*C(s*6.7,1.4,0)*R(0,.4,-s*.37),V(.51,3+sin(j),.63),blue,neon)
+            end
+
         end
         box(g,cf*C(0,2,0)*R(.64,0,.75),V(4,4,4),blue,neon)
     else
@@ -125,8 +134,8 @@ local function vista(g,b,origin)
     else
         for j=1,18 do
             local ridge=origin*R(0,j*2.39,0)*C(0,160,-882-rng()*370)
-            local h=270+rng()*560
-            box(g,ridge*R(-.1,rng()*3,.12),V(188,h,185),b.color,rock,"w")
+            local h=195+rng()*491
+            if j%3~=1 then box(g,ridge*R(-.1,rng()*3,.12),V(188,h,185),b.color,rock,"w") end
             if b.kind=="ash" then
                 box(g,ridge*C(0,h*.42,0),V(34,14,54),0xff6728,neon)
             end
@@ -134,19 +143,109 @@ local function vista(g,b,origin)
     end
     for i=1,54 do
         local a=origin*R(0,2*pi*i/54,0)*C(0,0,-1120-rng()*370)
-        local size=130+rng()^1.8*488
+        local size=(130+rng()^1.8*488)*((i<5 or i>49) and .39 or 1)
         box(g,a*R(.15,rng()*5,rng()*.25),V(340,size*1.8,380),0x526073,rock,"w")
-        if i%3==0 and b.kind~="ash" then
+        if i%3==0 and (b.kind=="earth" or b.kind=="frost") then
             box(g,a*C(0,size*.83,0)*R(.15,.2,.1),V(96,size*.34,108),0xcedeeb,Enum.Material.Snow,"w")
         end
     end
-    local color=b.id=="luna" and 0x4679aa or b.id=="earth" and 0xe2dbbd or b.color
-    local moon=origin*C(707,463,-1210)
-    local d=b.id=="earth" and 56 or b.id=="luna" and 580 or 395
-    ball(g,moon,d,color,Enum.Material.SmoothPlastic)
-    if b.id~="earth" and b.id~="luna" and b.seed%3==0 then
-        ring(g,moon*R(-.22,0,.28),d*.87,11,c,neon,65,.27)
-        ring(g,moon*R(-.22,0,.28),d*.93,19,c,neon,69,.54)
+    -- Project the parent world at celestial distance, behind the cliffs.
+    -- The exit faces +Z. Keep the sky fixed at infinity as the pilot walks.
+    local primary=({luna="earth",eu="jove",titan="sat",earth="luna"})[b.id]
+    if not primary then
+        local system=A.galaxies[b.gal].systems[b.sys]
+        for _,id in ipairs(system.ids) do
+            if A.bodies[id].kind=="gas" then primary=id break end
+        end
+    end
+    if not primary then
+        local moon=origin*C(707,463,-1210)
+        ball(g,moon,88,0xcdbfb8,Enum.Material.SmoothPlastic)
+    end
+    if b.kind=="lunar" or b.id=="eu" or b.id=="plu" then
+        local dome=art.group(g,"Penumbra")
+        for i=1,6 do
+            local orient=i==5 and R(pi/2,0,0) or i==6 and R(-pi/2,0,0) or R(0,(i-1)*pi/2,0)
+            for _,x in ipairs({-860,860}) do for _,y in ipairs({-860,860}) do
+                box(dome,orient*C(x,y,-1720),V(1722,1722,1),0x030514,neon)
+            end end
+        end
+        for i=1,208 do
+            local a=rng()*2*pi
+            local h=rng()
+            local d=1420*math.sqrt(1-h*h)
+            ball(dome,C(cos(a)*d,h*1420,sin(a)*d),1+rng()^3*3,0xd0e6ff,neon,.38)
+        end
+        dome:PivotTo(origin*C(0,78,0))
+        -- Allow sunlight onto the surface despite the sky shell.
+        if dome.GetChildren then
+            for _,p in ipairs(dome:GetChildren()) do p.CastShadow=false end
+        end
+    end
+    local flags={ground=true}
+    local size=b.id=="earth" and 21 or b.id=="eu" and 166 or b.id=="luna" and 117 or b.id=="titan" and 132 or 82+rng()*63
+    local vector=V(b.id=="earth" and -407 or 286,b.id=="earth" and 509 or 469,962)
+    local target=primary and P.new(g,A.bodies[primary])
+    local last=-1
+    return function(t)
+        if not target or t-last<.05 then return end
+        last=t
+        local eye=workspace.CurrentCamera.CFrame
+        if eye then target(eye,C(eye.Position+vector),size,t,flags) end
+    end
+end
+
+-- A local fauna layer for the biospheres, and plumes on active worlds.
+local function weather(parent,root,b,points)
+    local rng=A.rand(b.seed+6187)
+    local flyers,vents={},{}
+    local life=b.kind=="jungle" or b.kind=="ocean" or b.kind=="earth" and b.id~="earth"
+    local hot=b.kind=="ash"
+    if life then
+        for j=1,5 do
+            local g=art.group(parent,"Raia do céu")
+            local body=ball(g,C(),V(4.1,2.8,10.4),0x253558,Enum.Material.SmoothPlastic)
+            local left,right
+            for _,s in ipairs({-1,1}) do
+                local wing=box(g,C(s*5,0,0),V(8,.57,6),s==1 and 0x347587 or 0x2d697b,metal,"w")
+                if s==1 then right=wing else left=wing end
+                ball(g,C(s*1.62,.1,-2.4),.67,blue,neon)
+            end
+            box(g,C(0,-.04,7)*R(.2,0,0),V(.27,.41,8),0x66b4b4,metal)
+            flyers[j]={g,left,right,rng()*6,body}
+        end
+    elseif hot or b.kind=="frost" then
+        for i=1,10 do
+            local a=i*2.39996
+            local x,z=cos(a)*(93+i*21),sin(a)*(109+i*19)
+            local y=A.zoneHeight(b,points,x,z)
+            local q=root*C(x,y,z)
+            local vent=disc(parent,q,3.83,1.45,hot and 0xff6327 or 0x7ee2fd,neon)
+            for k=1,7 do
+                box(parent,q*R(0,k*.898,0)*C(0,1,-5.3)*R(-.38,.29,0),V(5,3+rng()*6,4),b.color,rock,"w")
+            end
+            local plume=art.dust(vent,hot and 0xf67b43 or 0xe7ffff,53,0,8)
+            plume.Texture="rbxasset://textures/particles/smoke_main.dds"
+            plume.EmissionDirection=Enum.NormalId.Right
+            plume.SpreadAngle=Vector2.new(9,9)
+            plume.Size=NumberSequence.new(3,22)
+            plume.LightEmission=.29
+            vents[i]={plume,i*1.91}
+        end
+    end
+    local nextTime=0
+    return function(t)
+        if t<nextTime then return end
+        nextTime=t+.043
+        for j,v in ipairs(flyers) do
+            local a=t*.112+j*.16
+            local u=root*C(sin(a)*(172+j*11),144+9*sin(a*4+j),cos(a)*181+j*8)*R(.04*cos(a*4+j),a-pi*.5,-.23)
+            local flap=.33*sin(2.65*t+v[4])
+            v[1]:PivotTo(u)
+            v[2].CFrame=u*C(-1.73,0,0)*R(0,.26,-flap)*C(-3.65,0,0)
+            v[3].CFrame=u*C(1.73,0,0)*R(0,-.26,flap)*C(3.65,0,0)
+        end
+        for _,v in ipairs(vents) do v[1].Rate=math.max(0,sin(t*.77+v[2]))^5*27 end
     end
 end
 local function tile(parent,b,pts,origin,ix,iz)
@@ -193,17 +292,18 @@ function Land.new(parent,b,o)
     local root=C(o)
     local pts=A.sites(b)
     local nodes,tiles,units={}, {}, {}
-    vista(parent,b,root)
+    local astronomy=vista(parent,b,root)
+    local life=weather(parent,root,b,pts)
     for _,item in ipairs(pts) do
         local model=art.group(parent,"Ponto")
         nodes[item.i]=model
         point(model,item,b,root*C(item.x,item.y,item.z))
     end
-    local ship=nil
+    local ship,door
     local bases={}
     local self={pts=pts}
     function self.refresh(d,airborne)
-        if not airborne and d.craft.ship and not ship then ship=art.ship(parent,root*C(-6,58,0)*R(0,-.42,0),false) end
+        if not airborne and d.craft.ship and not ship then ship,door=Ibis.new(parent,root*C(0,Ibis.height,0),"deck") end
         for i,m in ipairs(d.bases) do
             if m.id==b.id and not bases[i] then
                 bases[i]=art.group(parent,"Posto")
@@ -232,7 +332,12 @@ function Land.new(parent,b,o)
             end
         end
     end
+    function self.sky(t)
+        astronomy(t) life(t)
+    end
     function self.update(pos,enemies,t,dt)
+        self.sky(t)
+        if door then self.aboard,self.open=door(pos,dt) end
         local active={}
         for _,e in ipairs(enemies) do
             active[e.id]=true

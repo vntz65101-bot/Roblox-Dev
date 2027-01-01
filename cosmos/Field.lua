@@ -5,7 +5,7 @@ local Orbit = require(script.Parent:WaitForChild("Orbit"))
 local Dust = require(script.Parent:WaitForChild("Stardust"))
 local V, CF, angles = Vector3.new,CFrame.new,CFrame.Angles
 local rgb, sin, cos, pi = Color3.fromRGB,math.sin,math.cos,math.pi
-local min,max,abs,ease = math.min,math.max,math.abs,Orbit.ease
+local min,max,ease = math.min,math.max,Orbit.ease
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local function new(class,parent,props)
@@ -21,19 +21,19 @@ local function part(parent,name)
 end
 -- Colour, brightness, texture, texture repeat, total opacity, fade at tips.
 local palette={
-    pearl={rgb(203,206,255),1.36,"",0,.95,true},
+    pearl={rgb(255,221,171),1.36,"",0,.95,true},
     dust={rgb(186,184,255),1.32,"",0,.85,true},
     ice={rgb(255,191,108),1.35,"",0,.87,true},
     white={rgb(255,239,255),1.93,"",0,.95},
     pink={rgb(255,129,54),1.15,"",0,.82,true},
     indigo={rgb(195,65,29),1.12,"",0,.89,true},
-    plasma={rgb(165,148,255),1.13,"",0,.34},
+    plasma={rgb(241,163,87),1.13,"",0,.34},
     azure={rgb(199,84,39),.98,"",0,.32},
-    ultra={rgb(145,21,226),1.03,"",0,.33},
+    ultra={rgb(150,46,28),1.03,"",0,.33},
     mistBlue={rgb(34,84,253),1.34,"",0,.29,true},
-    mistViolet={rgb(154,59,251),1.29,"",0,.24,true},
-    cloudIce={rgb(84,155,255),1.24,SMOKE,0,.73,true},
-    pearlFog={rgb(213,192,255),1.64,SMOKE,0,.84,true},
+    mistViolet={rgb(193,69,27),1.29,"",0,.24,true},
+    cloudIce={rgb(253,147,93),1.24,SMOKE,0,.73,true},
+    pearlFog={rgb(255,196,132),1.64,SMOKE,0,.84,true},
     flare={rgb(198,185,255),1.82,"",0,.99,true},
     star={rgb(177,132,253),1.44,SMOKE,0,.76,true}
 }
@@ -49,7 +49,16 @@ local function opacity(a,tip)
     end
     return list[ix]
 end
-for _,style in pairs(palette) do style.sequence=ColorSequence.new(style[1]) end
+-- Precompute a handful of spectral shifts. Only the orbiting flow changes
+-- colour, leaving the stellar background and photon ring neutral.
+for _,style in pairs(palette) do
+    style.sequence=ColorSequence.new(style[1])
+    style.bands={}
+    for i=-5,5 do
+        local tint=i<0 and rgb(255,92,40) or rgb(212,239,255)
+        style.bands[i]=ColorSequence.new(style[1]:Lerp(tint,math.abs(i)*.091))
+    end
+end
 local function basis(x,y,z,u,v)
     local n=math.sqrt(u*u+v*v)
     local axis=n<.00001 and Vector3.xAxis or V(u/n,v/n,0)
@@ -57,6 +66,7 @@ local function basis(x,y,z,u,v)
 end
 local function poolFor(parent)
     local pool,used,last={},0,0
+    local radius,ca,sa=0,1,0
     local function allocate()
         local a,b=new("Attachment",parent),new("Attachment",parent)
         local beam=new("Beam",parent,{Enabled=false,FaceCamera=true,Attachment0=a,Attachment1=b,
@@ -72,12 +82,19 @@ local function poolFor(parent)
         local beam=line.beam
         if line.kind~=kind then
             line.kind=kind
-            beam.Color=mat.sequence
             beam.Brightness=mat[2]
             beam.Texture=mat[3]
             beam.TextureMode=Enum.TextureMode.Stretch
             beam.TextureLength=1
         end
+        local shift=0
+        if radius>0 and (z==-1.6 or z==1.45 or z==1.9) then
+            local side=math.clamp(-((x+X)*ca+(y+Y)*sa)/(radius*2.65),-1,1)
+            shift=math.floor(5*side+.5)
+            alpha=alpha*(.83+.44*side)
+        end
+        local color=mat.bands[shift]
+        if line.color~=color then line.color=color beam.Color=color end
         if line.n~=n then beam.Segments=n line.n=n end
         local fade=opacity(alpha*mat[5],mat[6])
         if line.fade~=fade then beam.Transparency=fade line.fade=fade end
@@ -93,6 +110,8 @@ local function poolFor(parent)
     end
     local function frame(s,bank,quality)
         used=0
+        radius=s.disk>0 and s.radius or 0
+        ca,sa=cos(s.theta),sin(s.theta)
         Orbit.draw(s,bank,draw,quality)
         for i=used+1,last do pool[i].beam.Enabled=false end
         last=used
@@ -111,25 +130,40 @@ local function skyDome(parent)
     local rng=Orbit.stream(1945039)
     for i=1,6 do
         local q=i==5 and angles(pi/2,0,0) or i==6 and angles(-pi/2,0,0) or angles(0,(i-1)*pi/2,0)
-        local wall=M.box(model,q*CF(0,0,-995),V(2001,2001,1),0x010205,Enum.Material.Neon)
-        wall.CastShadow=false
+        for _,x in ipairs({-930,930}) do
+            for _,y in ipairs({-930,930}) do
+                local wall=M.box(model,q*CF(x,y,-1860),V(1862,1862,1),0x050814,Enum.Material.Neon)
+                wall.CastShadow=false
+            end
+        end
     end
     local function point(x,y,z,d,color,tr)
         M.ball(model,CF(x,y,z),d,color,Enum.Material.Neon,tr)
     end
-    for i=1,485 do
+    for i=1,613 do
         local h=2*rng()-1
         local a=rng()*pi*2
-        local rd=897*math.sqrt(1-h*h)
-        local diameter=.64+1.99*rng()^5
-        point(cos(a)*rd,h*897,sin(a)*rd,diameter,i%9==0 and 0xfcd3ae or i%3==0 and 0xb5ceff or 0xd8dded,.17+rng()*.53)
+        local rd=1690*math.sqrt(1-h*h)
+        local diameter=1.38+3.94*rng()^5
+        point(cos(a)*rd,h*1690,sin(a)*rd,diameter,i%9==0 and 0xfcd3ae or i%3==0 and 0xb5ceff or 0xd8dded,.17+rng()*.53)
     end
     local band=M.group(parent,"Disco local")
-    for i=1,354 do
+    for i=1,392 do
         local a=rng()*2*pi
         local h=(rng()+rng()+rng()-1.5)*.31+.06*sin(3*a)
-        local p=angles(.3,0,-.34)*angles(0,a,0)*angles(h,0,0)*CF(0,0,-906)
-        M.ball(band,p,.65+1.4*rng(),i%5==0 and 0xedd1ac or 0xbcd3ff,Enum.Material.Neon,.52+rng()*.37)
+        local p=angles(.3,0,-.34)*angles(0,a,0)*angles(h,0,0)*CF(0,0,-1670)
+        M.ball(band,p,1.34+2.9*rng(),i%5==0 and 0xedd1ac or 0xbcd3ff,Enum.Material.Neon,.52+rng()*.37)
+    end
+    -- Sparse, soft gas knots trace a broken milky band. They share the
+    -- distant stars' reference frame so free-look does not drag the sky.
+    for i=1,64 do
+        local a=i*pi/32
+        local h=(rng()-.5)*.126+.06*sin(3*a)
+        local p=angles(.3,0,-.34)*angles(0,a,0)*angles(h,0,0)*CF(0,0,-1675)
+        local knot=part(band,"Nuvem")
+        knot.CFrame=p
+        M.flare(knot,472+rng()*579,i%7==0 and 0xb08175 or i%3==0 and 0x664b99 or 0x456699,
+            .84+.14*rng())
     end
     local last,was,bandLast=nil,true,nil
     return function(cam,inside)
@@ -195,7 +229,8 @@ local F={}
 function F.new(parent,seed)
     local sky,band=skyDome(parent)
     if parent.Destroying then parent.Destroying:Connect(function() band:Destroy() end) end
-    local field,render,bank,core,nova,cloud
+    local field,render,bank,core,nova,cloud,activeKind
+    local lastFrame,lastR=-1,-1
     local dust
     return function(cam,focal,time,b,f,gal,aim)
         local hole=b and (b.kind=="hole" or b.kind=="quasar")
@@ -217,14 +252,17 @@ function F.new(parent,seed)
             phase.grow=gal.factor phase.fold=.31 phase.birth=gal.alpha
             dust(phase,gal.aim or cam,focal)
         end
-        if not hole and not burst or f and f.r>48 then
+        local enabled=(hole or burst) and f and f.r<=48
+        if not enabled or activeKind~=b.kind then
             if field then
                 field:Destroy() core:Destroy() field=nil core=nil
                 if cloud then cloud:Destroy() cloud=nil nova=nil end
             end
-            return
+            if not enabled then return end
         end
         if not field then
+            activeKind=b.kind
+            lastFrame=-1
             bank=Orbit.seed()
             field=part(parent,"Curvatura")
             render=poolFor(field)
@@ -233,14 +271,24 @@ function F.new(parent,seed)
             if burst then cloud=Instance.new("Folder") cloud.Parent=parent nova=supernova(cloud,Orbit.stream(17361)) end
         end
         local inside=f and f.inside
-        local center=cam*CF(0,0,-focal)
-        if inside then center=eye*CF(0,0,-focal) end
+        -- Keep photon ring, disk, and horizon in a single coordinate system.
+        -- Project all three together so a distant hole never has a foreground
+        -- disk pasted across the whole windshield at the same angular size.
+        local depth=focal
+        local desired=0
+        if hole and not inside then
+            desired=math.clamp(focal*1.27/math.sqrt(max(.012,f.r*f.r-1)),1,184)
+            depth=math.clamp(20.4*focal/desired,23,638)
+            s.night=0
+        end
+        local center=(inside and eye or cam)*CF(0,0,-depth)
         field.CFrame=center
         s.fold=1 s.birth=0 s.disk=hole and 1 or 0
-        s.radius=hole and math.clamp(focal*1.31/math.sqrt(math.max(.03,f.r*f.r-1)),1,84) or 0
+        s.radius=desired*depth/focal
         s.theta=-.17+.15*sin(f.theta)
         if hole then
-            core.Size=V(.17,2*s.radius,2*s.radius)
+            local diameter=max(.02,2*s.radius)
+            core.Size=V(.17,diameter,diameter)
             core.CFrame=center*CF(s.cx,s.cy,0)*angles(0,pi/2,0)
             core.Transparency=0
         else
@@ -251,7 +299,12 @@ function F.new(parent,seed)
             core.Transparency=1
             s.tunnel=1 s.radius=0 s.disk=0 s.time=19+inside*.22
         end
-        render(s,bank,.53)
+        -- Transform the whole field with the camera every frame. Re-sample
+        -- turbulent filaments less often, except on fast close approaches.
+        if not hole or time-lastFrame>=1/30 or math.abs(lastR-s.radius)>.08 then
+            render(s,bank,.53)
+            lastFrame=time lastR=s.radius
+        end
     end
 end
 return F

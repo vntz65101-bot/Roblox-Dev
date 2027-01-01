@@ -160,7 +160,29 @@ function A.height(b,x,z)
     local ridge=math.max(0,(d-512)/400)
     local coast=(b.kind=="ocean" and 22 or b.kind=="earth" and 4 or -24)
     local gully=b.kind=="earth" and math.max(0,math.min(1,(x-325)/160))*38 or 0
-    local high=55+blend*(m*hills-coast-gully)+ridge*(90+88*math.noise(x/116,z/110,a))
+    local feature=0
+    if b.kind=="lunar" or b.id=="eu" then
+        -- Recessed crater floors and raised ejecta rings, varied by cell.
+        local cell=b.id=="eu" and 248 or 177
+        local i,j=math.floor(x/cell),math.floor(z/cell)
+        local seed=sin(i*67.87+j*178.75+a*8)
+        local dx=x/cell-i-.5+.09*seed
+        local dz=z/cell-j-.5+.12*cos(27*seed)
+        local u=math.sqrt(dx*dx+dz*dz)/(.274+seed*.061)
+        if u<1.32 then
+            feature=13*math.exp(-((u-.96)/.158)^2)-21*math.max(0,1-u^2)
+        end
+        if b.id=="eu" then hills=hills*.52 end
+    elseif b.kind=="desert" or b.kind=="dust" then
+        local v=x*.052+z*.018+sin(z/78)*1.8+a*11
+        feature=10*sin(v)+4*sin(v*2)-2*cos(v*3)
+        if b.kind=="dust" then feature=feature+32*math.clamp((hills-8)/15,0,1) end
+    elseif b.kind=="ocean" then
+        feature=-7+18*math.cos(x*.014+2*math.sin(z*.022))
+    elseif b.kind=="glass" or b.kind=="ash" then
+        feature=19*math.sin(x*.017+z*.023+a)+21*math.abs(sin(z/33+a))
+    end
+    local high=55+blend*(m*hills+feature-coast-gully)+ridge*(90+88*math.noise(x/116,z/110,a))
     return math.floor(math.max(17,high)+.5)
 end
 function A.zoneHeight(b,points,x,z)

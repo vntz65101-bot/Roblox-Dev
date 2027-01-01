@@ -3,7 +3,7 @@ local M=require(script.Parent:WaitForChild("Art"))
 local Sim=require(script.Parent:WaitForChild("OrbitSim"))
 local G=require(script.Parent:WaitForChild("Globe"))
 local V,C,R=Vector3.new,CFrame.new,CFrame.Angles
-local sin,cos,pi,min,max=math.sin,math.cos,math.pi,math.min,math.max
+local sin,cos,pi=math.sin,math.cos,math.pi
 local box,ball,disc,ring=M.box,M.ball,M.disc,M.ring
 local neon,metal=Enum.Material.Neon,Enum.Material.Metal
 local P={}
@@ -21,17 +21,27 @@ P.beam=beam
 local function poles(parent,b)
     local g=M.box(parent,C(),V(.1,.1,.1),0,nil,nil,1)
     local inside=ball(parent,C(),1,0xf2ffff,neon)
-    local sheath=ball(parent,C(),1,b.color,neon,.81)
+    local sheath=ball(parent,C(),1,b.color,neon,.84)
+    local vacuum=ball(parent,C(),1,0x2250cc,neon,.95)
+    local arc={}
+    for i=1,14 do
+        local p=beam(g,V(),V(),1,1,i%2==0 and b.color or 0x9b80ff,.49+i%3*.08)
+        p.Segments=24
+        local a=i*pi/7
+        p.Attachment0.Axis=V(cos(a),.74,sin(a))
+        p.Attachment1.Axis=V(-cos(a),.74,-sin(a))
+        arc[i]=p
+    end
     local jets={}
     local field={}
     for _,sg in ipairs({-1,1}) do
         for i=1,5 do
             local n=beam(g,V(),V(0,sg*600,0),1,8,i==1 and 0xe9ffff or i<4 and 0x59cfff or 0x2b56ff,
-                ({.04,.35,.68,.84,.935})[i])
+                ({.19,.61,.817,.91,.966})[i])
             jets[#jets+1]={n,n.Attachment1,sg,i}
         end
         for j=1,10 do
-            local q=beam(g,V(),V(0,sg*500,0),1,1,b.color,.79)
+            local q=beam(g,V(),V(0,sg*500,0),1,1,j%3==0 and 0x7772ff or b.color,.66+.02*j)
             field[#field+1]={q,sg,j}
         end
     end
@@ -41,28 +51,40 @@ local function poles(parent,b)
         if b.kind=="quasar" then x,y,z=.1,.995,0 end
         local root=pose*R(0,math.atan2(x,z),0)*R(math.acos(y),0,0)
         g.CFrame=root
-        local radius=r*(b.kind=="quasar" and .38 or .32)
+        local radius=r*(b.kind=="quasar" and .38 or .62)
         local flux=Sim.signal(f)
         local light=1+.14*flux^10
         local d=radius*light
-        local up=math.min(920,r*16)
+        local up=math.min(980,r*11)
         inside.CFrame=pose sheath.CFrame=pose
         inside.Size=V(d,d,d) sheath.Size=V(d,d,d)*1.58
+        vacuum.CFrame=pose
+        vacuum.Size=V(d,d,d)*(2.67+.73*flux^8)
+        for j,line in ipairs(arc) do
+            local d1=d*(1.32+.55*cos(j*19+t*3))
+            line.Attachment0.Position=V(0,.46*d,0)
+            line.Attachment1.Position=V(0,-.46*d,0)
+            line.Width0=d*.012 line.Width1=d*.007
+            line.CurveSize0=d1 line.CurveSize1=d1
+            line.Brightness=.76+.43*sin(j*.5+t*6)^2
+        end
         for _,jet in ipairs(jets) do
             local w=jet[4]
-            jet[2].Position=V(0,jet[3]*up,0)
-            jet[1].Width0=d*(.22+w*w*.075)
-            jet[1].Width1=d*(.42+w*w*.46)
-            jet[1].Brightness=.97+flux^6*.92
+            jet[2].Position=V(0,jet[3]*up*(.43+w*.107),0)
+            jet[1].Width0=d*(.042+w*w*.022)
+            jet[1].Width1=d*(.068+w*w*.16)*(.91+.11*sin(4*t+w))
+            jet[1].Brightness=.69+flux^8*.86
         end
         for _,p in ipairs(field) do
             local q,sg,j=p[1],p[2],p[3]
             local a2=j*.62832+t*2.3
-            local size=d*(1.5+.22*sin(t*4+j))
+            local size=d*(.6+.52*sin(t*4+j))
             q.Attachment0.Position=V(0,d*.4*sg,0)
-            q.Attachment1.Position=V(cos(a2)*size,sg*up*(magnetic and .24 or .89),sin(a2)*size)
-            q.Width0=.057*d q.Width1=.52*d
-            q.CurveSize0=sg*size q.CurveSize1=sg*size
+            q.Attachment1.Position=V(cos(a2)*size,sg*up*(magnetic and .24 or .52+.17*cos(t+j)),sin(a2)*size)
+            q.Width0=.016*d q.Width1=.155*d
+            q.Attachment0.Axis=V(.16*cos(a2),sg,.16*sin(a2))
+            q.Attachment1.Axis=V(.4*cos(a2),sg,.4*sin(a2))
+            q.CurveSize0=.17*up q.CurveSize1=.11*up
         end
     end
 end
@@ -138,15 +160,14 @@ function P.new(parent,b)
     local pieces=special or (kind=="gas" and b.id~="jove" and b.id~="nep")
     local rock=pieces and hull(parent,b)
     local disk=not special and G.new(parent,b)
-    local tint=b.id=="earth" and 0x3578ba or b.color
+    local tint=b.id=="earth" and 0x2e75e7 or b.color
     local shells={}
     local star=kind=="star" or kind=="giant" or kind=="nova" or kind=="dwarf"
     if disk then
         for i=1,5 do
-            shells[i]=ball(parent,C(),1,i<2 and 0xb6e1ff or tint,neon,.95)
+            shells[i]=box(parent,C(),V(.02,1,1),i==1 and not star and 0xa9dfff or tint,neon,Enum.PartType.Cylinder,.95)
         end
     end
-    local core=disk and ball(parent,C(),1,tint,Enum.Material.SmoothPlastic)
     local shock={}
     if kind=="nova" then
         for i=1,3 do
@@ -176,17 +197,21 @@ function P.new(parent,b)
             layer:ScaleTo(.05+r/58*(1+5*cycle))
             layer:PivotTo(pose*R(1.21,.14,.086*i)*R(0,.13*t,0))
         end
+        local frame
+        if disk then
+            frame,r=disk(eye,pose.Position,r,f and f.ground)
+            pose=C(frame.Position)
+        end
         if rock then rock(pose,r,t) end
         if plume then plume.CFrame=pose end
         if disk then
-            local ready=disk(eye,pose.Position,r)
-            local d=r*2
-            core.CFrame=pose core.Size=V(d,d,d)
-            core.Transparency=ready and 1 or .04
+            -- Glow lies behind the solid relief to preserve contrast even when
+            -- the camera skims the limb. It must not obscure the cockpit.
             for i,shell in ipairs(shells) do
-                local extent=d*(1+(star and .018 or .0026)*i^1.38)
-                shell.CFrame=pose shell.Size=V(extent,extent,extent)
-                shell.Transparency=1-(star and .118 or kind=="lunar" and .011 or .088)*(1-i/6)
+                local extent=2*r*(1+(star and .043 or .006)*i^1.49)
+                shell.CFrame=frame*C(0,0,-(.009*r+i*.001*r))*R(0,pi*.5,0)
+                shell.Size=V(.012,extent,extent)
+                shell.Transparency=1-(star and .16 or kind=="lunar" and .012 or .17)*(1-i/5.4)
             end
             if star then
                 local front=CFrame.lookAt(pose.Position,eye.Position)

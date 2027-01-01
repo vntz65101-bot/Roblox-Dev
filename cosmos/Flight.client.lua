@@ -24,6 +24,7 @@ local ui=HUD.new(pg,send,music)
 local s,packet,folder,land,space,controls,avatar
 local collected={}
 local nextUpdate=0
+local insideShip=false
 local lastTime=0
 local bloom=M.new("BloomEffect",Light,{Name="Corona",Intensity=.32,Threshold=1.05,Size=34})
 local rays=M.new("SunRaysEffect",Light,{Intensity=.046,Spread=.72})
@@ -37,7 +38,7 @@ local function pulse(color,v,t)
 end
 local function lighting(b,ground)
     local bio=A.biomes[b.kind]
-    local sky=ground and b.kind~="lunar"
+    local sky=ground and Sim.air(b,1)>0
     local earth=ground and b.kind=="earth"
     air.Parent=sky and Light or nil
     clouds.Parent=sky and workspace.Terrain or nil
@@ -47,13 +48,18 @@ local function lighting(b,ground)
         clouds.Color=c(bio[3]):Lerp(c(0xffffff),.61)
         air.Haze=earth and 1.48 or 2
     end
-    Light.ClockTime=earth and 16.42 or sky and 15.25 or 17.1
+    Light.ClockTime=earth and 16.67 or sky and 15.54+(b.seed%12)*.14 or ground and 15.9 or 16.2
     Light.Brightness=ground and 2.15 or 2.5
     Light.Ambient=c(ground and 0x666078 or 0x282838)
     Light.OutdoorAmbient=c(ground and 0x919eb9 or 0x303045)
     Light.FogStart=ground and 490 or 1500
     Light.FogEnd=ground and 2020 or 4000
     Light.FogColor=c(sky and bio[2] or 0x030510)
+    if ground and not sky then
+        Light.Ambient=c(0x2a2e44) Light.OutdoorAmbient=c(0x414860)
+        Light.FogStart=1250 Light.FogEnd=2900
+        Light.Brightness=3.35
+    end
     Light.ExposureCompensation=ground and .11 or -.08
     grade.TintColor=c(ground and 0xfff5ef or 0xf2f7ff)
     grade.Brightness=0
@@ -76,15 +82,23 @@ local function atmosphere(b,low,high,veil,f)
         phase=key
     end
     if low then
-        air.Density=.29+.34*math.min(1,high*.65)
+        air.Density=.29+.18*math.min(1,high*.65)
         Light.FogEnd=1900-1470*veil
         clouds.Cover=.38
     else
         Light.ExposureCompensation=-.21
         Light.Brightness=1.64
-        Light.Ambient=c(0x213144)
+        Light.Ambient=c(0x344760)
+        local climb=math.clamp((high-2)/101,0,1)
+        local scattering=b.land and Sim.air(b,1)>0 and (1-climb)^2 or 0
+        local hue=b.land and A.biomes[b.kind][2] or 0x000000
+        Light.FogStart=1610-1540*scattering
+        Light.FogEnd=4100-2800*scattering
+        Light.FogColor=c(0x040614):Lerp(c(hue),scattering)
+        Light.ExposureCompensation=-.12+.37*scattering
+        Light.Brightness=2.04+.63*scattering
     end
-    vapor.BackgroundColor3=c(f.wreck and 0x010306 or b.kind=="lunar" and 0x776e6a or 0xbad0e3)
+    vapor.BackgroundColor3=c(f.wreck and 0x010306 or b.land and Sim.air(b,1)==0 and 0x645e60 or b.kind=="dust" and 0xe0ac84 or 0xbad0e3)
     vapor.BackgroundTransparency=1-(f.wreck and .91 or veil)
 end
 local function root()
@@ -109,10 +123,17 @@ local function aim(cam,r)
     if h then
         avatar=r cam.CameraType=Enum.CameraType.Custom cam.CameraSubject=h
         cam.FieldOfView=72
-        player.CameraMaxZoomDistance=68 player.CameraMinZoomDistance=2.4
+        player.CameraMinZoomDistance=.5 player.CameraMaxZoomDistance=68
         local center=r.Position+V(0,2,0)
         local back=s.body=="earth" and V(8,5.9,15) or V(0,6.2,15)
-        cam.CFrame=CFrame.lookAt(center+back,center)
+        local loc=r.Position-s.origin
+        if s.d.craft.ship and math.abs(loc.X)<5.43 and loc.Z>=-13.55 and loc.Z<13.7 then
+            insideShip=true
+            player.CameraMaxZoomDistance=.5
+            cam.CFrame=CFrame.lookAt(center,center+V(0,0,9))
+        else
+            cam.CFrame=CFrame.lookAt(center+back,center)
+        end
         cam.Focus=C(center)
     end
 end
@@ -125,6 +146,7 @@ local function pickTrack()
 end
 local function update(state)
     local changed=not s or s.visit~=state.visit or s.mode~=state.mode
+    if s and s.body~=state.body then packet=nil end
     s=state
     local b=A.bodies[s.body]
     if changed then
@@ -132,7 +154,7 @@ local function update(state)
         phase=nil vapor.BackgroundTransparency=1
         if land then land.dispose() end
         if folder then folder:Destroy() end
-        packet=nil avatar=nil land=nil space=nil collected={}
+        packet=nil avatar=nil land=nil space=nil collected={} insideShip=false
         folder=M.new("Folder",workspace,{Name="VistaLocal"})
         if s.mode=="loading" then
             stage("Preparando "..b.name,"TERRENO   /   MÓDULO DE POUSO")
@@ -171,6 +193,24 @@ local function streak(a,b,col,width)
     Tween:Create(sphere,TweenInfo.new(.28),{Size=V(7,7,7),Transparency=1}):Play()
     Debris:AddItem(ln,.21) Debris:AddItem(sphere,.29)
 end
+local function breakup(pos,big)
+    local size=big and 2.8 or 1
+    local ember=M.ball(folder,C(pos),.71,0xffc288,Enum.Material.Neon)
+    local light=M.new("PointLight",ember,{Range=28*size,Color=c(0xff9259),Brightness=4})
+    local dust=M.dust(ember,0xff9544,33*size,0,.6*size)
+    dust.SpreadAngle=Vector2.new(180,180)
+    dust.Lifetime=NumberRange.new(.28,1.14)
+    dust:Emit(big and 62 or 25)
+    Tween:Create(ember,TweenInfo.new(.49),{Transparency=1,Size=V(9,9,9)*size}):Play()
+    Tween:Create(light,TweenInfo.new(.65),{Brightness=0}):Play()
+    Debris:AddItem(ember,1.4)
+    for j=1,7 do
+        local d=V(math.sin(j*5.39),math.sin(j*2.27),math.cos(j*5.39))*size
+        local shard=M.box(folder,C(pos),V(.28,.19,.58)*size,0x5b4b46,Enum.Material.Metal)
+        Tween:Create(shard,TweenInfo.new(.78+.05*j),{Transparency=1,CFrame=C(pos+d*(5+j))*CFrame.Angles(j,2*j,j*.67)}):Play()
+        Debris:AddItem(shard,1.3)
+    end
+end
 local function event(tag,a,v)
     if tag=="state" then update(a)
     elseif tag=="note" then ui.note(a)
@@ -182,6 +222,15 @@ local function event(tag,a,v)
         local r=root()
         if r then r.AssemblyLinearVelocity=a*(s.d.craft.boots and 124 or 92)+V(0,12,0) end
         pulse(0xa3ecff,.15,.21) music.play("boost",.28,1.35)
+    elseif tag=="detonate" then
+        local position=a and s.origin+a or ui.view.enemy
+        if position then breakup(position,v) end
+        music.play("blast",a and .34 or .14,.81)
+    elseif tag=="lock" then music.play("warning",.082,.93)
+    elseif tag=="incoming" and ui.view.enemy then
+        local eye=workspace.CurrentCamera.CFrame
+        streak(ui.view.enemy,eye*V(1.5,-1.1,-2),0xff7235,.103)
+        music.play("blast",.087,1.35)
     elseif tag=="evade" then ui.view.jolt=os.clock() music.play("boost",.14,1.34)
     elseif tag=="hit" then pulse(0xff7365,-.08,.32) music.play("rupture",.22,1.43)
     elseif tag=="strike" and land then
@@ -215,7 +264,7 @@ net.OnClientEvent:Connect(function(...)
 end)
 Run:BindToRenderStep("Ibis",Enum.RenderPriority.Camera.Value+1,function(dt)
     local cam,t=workspace.CurrentCamera,os.clock()
-    ui.input(t) music.step(dt,packet and packet.f,ui.view.cockpit,s and A.bodies[s.body],s and s.mode=="route")
+    ui.input(t) music.step(dt,packet and packet.f,ui.view.cockpit,s and A.bodies[s.body],s and s.mode=="route",insideShip)
     if not cam or not s then return end
     if space then
         local f=packet and packet.f
@@ -233,7 +282,8 @@ Run:BindToRenderStep("Ibis",Enum.RenderPriority.Camera.Value+1,function(dt)
             bloom.Intensity=.31+g*.48+nova*.91
             local preview={}
             for k,v in pairs(f) do preview[k]=v end
-            preview.t=stamp+delta
+            preview.t=stamp+delta*(s.mode=="orbit" and not f.inside and Sim.timeScale(b,f) or 1)
+            if f.inside then preview.inside=f.inside+delta/Sim.rate end
             if f.launch and not f.descent then SimNav.launch(b,preview,f.launch+delta/Sim.rate)
             elseif f.descent then SimNav.descend(b,preview,delta/Sim.rate) end
             space(cam,t,dt,preview,s)
@@ -245,6 +295,15 @@ Run:BindToRenderStep("Ibis",Enum.RenderPriority.Camera.Value+1,function(dt)
     if land and r then
         if avatar~=r then aim(cam,r) end
         land.update(pos,packet.enemies,t,dt)
+        if land.aboard and not insideShip then
+            insideShip=true
+            player.CameraMaxZoomDistance=.5
+            music.play("tone",.064,1.32)
+        elseif insideShip and not land.aboard then
+            insideShip=false
+            player.CameraMaxZoomDistance=68
+            music.play("tone",.063,1.55)
+        end
         ui.marker(cam)
     end
     if t>nextUpdate then

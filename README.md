@@ -1,8 +1,16 @@
-# LIMIAR · Mar de fundo
+# LIMIAR · V10 · Além das Nuvens
 
-[Jogar no Roblox](https://www.roblox.com/games/10786556639) · [Versão anterior](https://github.com/vntz65101-bot/Roblox-Dev/tree/arquivo/limiar-r8)
+[Jogar no Roblox](https://www.roblox.com/games/10786556639) · [Versão anterior](https://github.com/vntz65101-bot/Roblox-Dev/tree/arquivo/limiar-r9)
 
 Você ouve sua própria voz num sinal enviado amanhã. Investigue a queda da Íbis, construa a nave no Vale das Antenas e escolha o destino das memórias do Arquivo.
+
+## Como ver as novidades
+
+- Para acompanhar a subida, abra **ADM → Decolagem / Terra** enquanto estiver na Terra. A Íbis começa na plataforma. Ela atravessa bancos de nuvens, ganha velocidade horizontal e segue por inércia. Abra **••• → Modo cinema** para esconder os instrumentos do jogo. Arraste para olhar, faça pinça para aproximar e toque uma vez para voltar.
+- Em **ADM → Reentrada / Terra** a Íbis começa a cerca de 599 km de altitude, caindo na direção da superfície. Deixe a nave seguir para testar o pouso ou puxe o manche durante a descida para arremeter. No solo, caminhe até a porta traseira. Ela abre por proximidade.
+- Em **ADM → Europa / Vista de Júpiter**, saia da cabine para ver Júpiter sobre o gelo e os gêiseres. Em **Pelágia**, procure as raias sobre o mar.
+- **Cabine** mostra as leituras de motor, temperatura, alvo e distância na ponte. O ponto âmbar indica a direção da marca. O controle de toque da câmera continua ativo.
+- O som muda conforme o ambiente. Em órbita, o motor fica abafado e há intervalos sem música. A aproximação do pulsar ativa o receptor quando o feixe varre a nave.
 
 ## Primeiro voo
 
@@ -24,10 +32,10 @@ Apenas o dono da experiência ou do grupo. Ative o laboratório e use **Decolage
 
 Há 3 galáxias, 29 sistemas, 177 destinos e 120 zonas de pouso. As posições relativas dos sistemas são fixas e as escalas de distância e tempo são comprimidas. Grande parte do catálogo é ficcional. As estrelas de fundo são decorativas. Os campos mais próximos usam integração de Verlet, empuxo, arrasto e um potencial aproximado para os buracos negros. O motor de longo alcance é fictício. O servidor mantém coordenadas em precisão dupla. A câmera usa projeção local.
 
-As fotosferas usam um mapa procedural projetado, com iluminação artística. A Terra usa contornos públicos do [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). O cliente tenta criar uma imagem de 384 pixels e inclui um caminho alternativo de gradientes se o Roblox não liberar EditableImage. Os dois têm resoluções diferentes. As superfícies de voo não são uma cópia em escala do terreno explorável. A trilha e os efeitos usam áudio já referenciado do Roblox e dependem das permissões do serviço.
+As fotosferas usam um mapa procedural projetado, com iluminação artística. A Terra usa contornos públicos do [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). A camada opaca oculta estrelas atrás do planeta. A camada de gradientes é construída em 22 quadros. Se o aparelho e as permissões do Roblox permitirem, uma imagem de 416 × 416 pixels é aplicada por cima usando EditableImage. O mapa noturno, as nuvens e a luminescência da atmosfera são procedurais. As superfícies de voo não são uma cópia em escala do terreno explorável. A trilha e os efeitos usam áudio já referenciado do Roblox e dependem das permissões do serviço.
 
-Referências de física e aparência incluem [pulsares](https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-pulsars/), [buracos negros](https://science.nasa.gov/universe/black-holes/anatomy/) e [órbitas](https://science.nasa.gov/solar-system/orbits-and-keplers-laws/).
+A foto [Earth at night, da ESA](https://www.esa.int/media/earth-at-night-en-170166) inspirou os aglomerados de luz sob as nuvens e a faixa de luminescência. O contraste entre os lados do disco de acreção é uma aproximação artística. As referências visuais incluem [a descida do Stargaze](https://www.youtube.com/watch?v=0-s3yLdoc6Y), [imagens de voo dos propulsores](https://www.youtube.com/watch?v=mnIo4zuw7bo) e material da NASA sobre [pulsares](https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-pulsars/), [buracos negros](https://science.nasa.gov/universe/black-holes/anatomy/) e [órbitas](https://science.nasa.gov/solar-system/orbits-and-keplers-laws/).
 
 ## Validação
 
-Execute `texlua tests/campaign.lua`, `texlua tests/interface.lua`, `texlua tests/orbit.lua`, `python3 install_rojo.py`, `python3 build.py` e `python3 -m unittest -v test_publish.py`. Os testes em Lua usam serviços e entradas simulados. O desempenho, áudio, enquadramento e toque físico ainda precisam de verificação no Roblox. O fluxo de publicação fica restrito ao mapa de teste autorizado. Veja [configuração](CONFIGURACAO.md).
+Execute `texlua tests/campaign.lua`, `texlua tests/flight.lua`, `texlua tests/interface.lua`, `texlua tests/orbit.lua`, `python3 install_rojo.py`, `python3 build.py` e `python3 -m unittest -v test_publish.py`. Os testes em Lua usam serviços e entradas simulados. O desempenho, áudio, enquadramento e toque físico ainda precisam de verificação no Roblox. O fluxo de publicação fica restrito ao mapa de teste autorizado. Veja [configuração](CONFIGURACAO.md).

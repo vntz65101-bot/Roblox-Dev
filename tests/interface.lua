@@ -28,7 +28,20 @@ end
 local buttons,instances,frames,labels={},{},{},{}
 local actions={}
 local obj={}
-function obj:GetPropertyChangedSignal() return sig() end
+function obj:GetPropertyChangedSignal(key)
+    self[key..'Changed']=self[key..'Changed'] or sig()
+    return self[key..'Changed']
+end
+function obj:GetGuiObjectsAtPosition() return self.hits or {} end
+function obj:IsDescendantOf(root)
+    local p=self.Parent
+    while p do
+        if p==root then return true end
+        p=p.Parent
+    end
+    return false
+end
+function obj:IsA(t) return self.ClassName==t or (t=='GuiButton' and self.ClassName=='TextButton') end
 function obj:ScaleTo(n) assert(n>0) end
 function obj:PivotTo(dest) assert(dest) end
 function obj:Emit(n) assert(n) end
@@ -36,6 +49,8 @@ function obj:Destroy() self.Parent=nil end
 function obj:ClearAllChildren() end
 function obj:Play() end
 function obj:Stop() end
+function obj:Pause() end
+function obj:Resume() end
 function obj:Clone() return self end
 function obj:Create() return self end
 function obj:AddItem() end
@@ -50,7 +65,7 @@ function obj:FindFirstChild(k) return self[k] end
 function obj:FindFirstChildOfClass(k) return self[k] end
 function obj:WorldToViewportPoint(vv) return v(510,220,54) end
 local function inst(k)
-    local self=setmetatable({ClassName=k,PlaybackSpeed=1},{__index=obj})
+    local self=setmetatable({ClassName=k,PlaybackSpeed=1,HighGain=0,LowGain=0},{__index=obj})
     if k=="TextLabel" then table.insert(labels,self) end
     if k=="TextButton" then
         self.Activated=sig() self.InputBegan=sig() self.MouseLeave=sig()
@@ -140,6 +155,7 @@ local function scene(mode,id,admin,from)
 end
 scene("menu","earth")
 for _=1,40 do draw() end
+assert(instances.UIGradient and instances.UIGradient>900,"Missing native planet map without EditableImage")
 click("Som  •  on") click("Abismo") click("INICIAR",true) assert(actions[2][1]=="begin" and actions[2][2]==3)
 scene("loading","earth") scene("ground","earth")
 click("Diário") click("×") click("Base") click("×") click("Atlas") click("×") click("•••") click("×")
@@ -151,7 +167,7 @@ assert(actions[#actions][1]=="solve")
 event("ending") click("×") event("credits",3) click("Continuar explorando")
 packet.enemies={{id=2,x=14,y=65,z=42,ax=40,ay=54,az=12,hp=30,max=60,rad=12,boss=true}}
 draw() event("strike",v(1,4,7),v(4,4,8)) event("hit")
-packet.enemies={} draw()
+packet.enemies={} event("detonate",v(3,59,65),true) draw()
 d.flags.wreck=true event("state",state) draw()
 d.inv={11,22,33} event("state",state) draw()
 click("Construir",true) click("×")
@@ -167,6 +183,7 @@ for _,id in ipairs({"earth","mars","jove","sgr","sat","pulse","death","MW-5","MW
     scene("orbit",id)
     if id=="MW-7" then packet.f.raiders=2 packet.f.enemy=125 packet.f.reload=3 event("laser",0) end
     for i=1,25 do packet.f.t=i*.8 packet.f.r=6-i*.175 draw() end
+    if id=="MW-7" then event("lock") event("incoming") event("detonate") event("evade") draw() end
 end
 scene("orbit","earth")
 click("Cabine") draw() click("Externa") draw()
@@ -200,6 +217,85 @@ assert(a[2][2]>.96 and a[2][3]>.22 and math.abs(a[2][6])>.08)
 ui.InputEnded.call(pinch) ui.InputEnded.call(drag) ui.InputEnded.call(thumb) draw()
 a=actions[#actions] assert(a[2][1]==0 and a[2][2]==0 and a[2][3]==0)
 print("Thumb, camera, pinch, roll, vertical movement and release OK")
+-- Validate the actual InputObjects on iPhone and verify loss of focus clears held thrust.
+local function find(t,name)
+    for _,o in ipairs(t) do if o.Name==name or o.Text==name then return o end end
+    error("Missing "..name)
+end
+local screen=find(frames,"Limiar")
+local deck=find(frames,"Navegação")
+local played=deck.Parent
+local telemetry=find(frames,"Telemetria")
+for _,vp in ipairs({v(896,414),v(808,393),v(414,896)}) do
+    screen.AbsoluteSize=vp
+    screen.AbsoluteSizeChanged.call()
+    draw()
+    assert(deck.Size.X<=252 and deck.Size.Y<=60 and deck.Position.Y<0)
+    assert(telemetry.Position.Y>=57)
+    assert(find(frames,"Comandos").Position.Y>0)
+end
+screen.AbsoluteSize=v(896,414)
+screen.AbsoluteSizeChanged.call()
+draw()
+click("Cabine") draw()
+assert(deck.Size.X==62 and deck.Size.Y==60)
+click("Externa") draw()
+assert(deck.Size.X==252)
+thumb.Position=v(88,304)
+ui.InputBegan.call(thumb,true)
+thumb.Position=v(88,247)
+ui.InputChanged.call(thumb)
+draw()
+assert(actions[#actions][2][2]>.96)
+ui.WindowFocusReleased.call()
+a=actions[#actions]
+assert(a[1]=="helm" and a[2][2]==0)
+ui.InputEnded.call(thumb)
+draw()
+-- UI presses shouldn't steal the camera even if PlayerModule marks touch processed.
+local count=#actions
+plr.PlayerGui.hits={find(buttons,"GPS")}
+ui.InputBegan.call(drag,true)
+drag.Position=v(590,255) ui.InputChanged.call(drag) ui.InputEnded.call(drag)
+draw()
+assert(#actions==count)
+plr.PlayerGui.hits={}
+click("•••") click("Modo cinema") draw()
+assert(not played.Visible)
+ui.InputBegan.call(drag,true)
+drag.Position=v(704,209) ui.InputChanged.call(drag) ui.InputEnded.call(drag)
+draw()
+assert(not played.Visible and #actions==count)
+ui.InputBegan.call(drag,true) ui.InputEnded.call(drag) draw()
+assert(played.Visible and #actions>count)
+scene("orbit","pulse",true)
+local scan
+for _,b in ipairs(buttons) do if b.Text:find("Registrar",1,true) and b.Visible then scan=b end end
+assert(scan and scan.Position.X<0 and scan.AnchorPoint.X==1)
+assert(not find(frames,"Combate").Visible)
+scene("ground","eu",true)
+plr.Character.HumanoidRootPart.Position=v(4,59,-13)
+draw()
+assert(find(buttons,"Decolar   ↑").Visible)
+assert(plr.CameraMaxZoomDistance==.5)
+plr.Character.HumanoidRootPart.Position=v(0,59,27)
+draw()
+assert(plr.CameraMaxZoomDistance==68)
+local _,door=require("Ibis").new(inst("Folder"),v(0,60.8,0),"deck")
+local inside,open
+for i=1,6 do inside,open=door(v(0,59,19),.1) end
+assert(not inside and open==1)
+inside,open=door(v(0,59,5),.1)
+assert(inside and open==1)
+for i=1,7 do inside,open=door(v(0,59,28),.1) end
+assert(not inside and open==0)
+click("ADM") click("Reentrada   /   Terra")
+assert(actions[#actions][2]=="entry")
+click("ADM") click("Europa   /   Vista de Júpiter")
+assert(actions[#actions][3]=="eu")
+click("ADM") click("Pelágia   /   Oceano de Andrômeda")
+assert(actions[#actions][3]=="oasis")
+print("iPhone layouts, cinema, focus, GPS, scanner, deck, lab shortcuts OK")
 scene("orbit","earth",true)
 state.launch=true event("state",state)
 for i=0,75 do

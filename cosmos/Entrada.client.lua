@@ -31,19 +31,39 @@ for i=1,58 do
     local d=dot(math.random(-350,710),math.random(-176,401),2,2,ice)
     d.BackgroundTransparency=math.random()*.46+.42
 end
+-- The title appears on the same inclined orbital plane as the ship's insignia.
 local paths={}
-for i,w in ipairs({52,84,120}) do
-    local r=dot(180,79,w,w,ice)
-    r.BackgroundTransparency=1
-    put("UIStroke",r,{Thickness=1,Color=mint,Transparency=.48+i*.13})
-    paths[i]=dot(180,79,4+i,4+i,i==2 and amber or mint)
+local radii={26,42,60}
+local tails={}
+local function point(a,r)
+    local x,y=math.cos(a)*r,math.sin(a)*r*.6
+    return 180+x*.906+y*.423,79-x*.423+y*.906
 end
-dot(180,79,24,24,amber).BackgroundTransparency=.78
-dot(180,79,13,13,ice)
+for i,w in ipairs({52,84,120}) do
+    local colour=i==2 and amber or mint
+    for j=0,27 do
+        local x,y=point(j*math.pi/14,w*.5)
+        dot(x,y,1.8,1.8,colour).BackgroundTransparency=.67
+    end
+    paths[i]=dot(180,79,4+i,4+i,colour)
+    tails[i]={}
+    for j=1,4 do
+        local d=dot(180,79,4-j*.52,4-j*.52,colour)
+        d.BackgroundTransparency=.26+j*.155
+        tails[i][j]=d
+    end
+end
+local corona=dot(180,79,42,42,amber)
+corona.BackgroundTransparency=.91
+dot(180,79,26,26,amber).BackgroundTransparency=.68
+dot(180,79,16,16,ice)
+dot(182,78,15,15,rgb(12,26,38))
+dot(180,191,152,1,mint).BackgroundTransparency=.75
+local glint=dot(180,191,16,2,mint)
 label(151,"L I M I A R",28,ice)
 local msg=label(196,"Recebendo o universo",15,mint)
 local sub=label(228,"EXPEDIÇÃO   /   01",12,amber)
-local elapsed,fading=0,0
+local elapsed,fading,phase=0,0,0
 local function update()
     gui.Enabled=true
     msg.Text=pg:GetAttribute("LimiarStage") or "Recebendo o universo"
@@ -55,13 +75,16 @@ update()
 first:RemoveDefaultLoadingScreen()
 run.RenderStepped:Connect(function(dt)
     if not gui.Enabled then return end
-    elapsed=elapsed+dt
+    elapsed=elapsed+dt phase=phase+dt
     scale.Scale=math.min(1.65,black.AbsoluteSize.Y/297,black.AbsoluteSize.X/362)
     for i,d in ipairs(paths) do
-        local t=elapsed*(2.5-.54*i)+i*2
-        local r=({26,42,60})[i]
-        d.Position=U(180+math.cos(t)*r,79+math.sin(t)*r)
+        local t=phase*(2.5-.54*i)+i*2
+        local r=radii[i]
+        d.Position=U(point(t,r))
+        for j,trail in ipairs(tails[i]) do trail.Position=U(point(t-j*.134,r)) end
     end
+    corona.BackgroundTransparency=.88+.06*math.sin(phase*2)
+    glint.Position=U(180+67*math.sin(phase*1.8),191)
     if msg.Text=="" then
         fading=fading+dt
         if fading>.13 then

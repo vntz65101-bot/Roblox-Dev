@@ -10,6 +10,26 @@ local function mu(b)
     return b.g>0 and b.g*6371/(radii[b.id] or (b.kind=="star" and 696340 or 6371)) or .36
 end
 function S.radiusKm(b) return radii[b.id] or 6371 end
+-- Approach a compact object progressively. The local simulation clock
+-- matches cruise at 8 Rs and doubles near the horizon for manual flights.
+function S.timeScale(b,f)
+    if f.auto or (b.kind~="hole" and b.kind~="quasar") then return 1 end
+    local t=math.clamp((8-f.r)/3,0,1)
+    return 1+t*t*(3-2*t)
+end
+-- First intersection of a finite displacement with a sphere. Return the
+-- near root, even when BOTH ends of a step lie outside the object.
+function S.contact(x,y,z,dx,dy,dz,radius)
+    local c=x*x+y*y+z*z-radius*radius
+    local dot=x*dx+y*dy+z*dz
+    if c<0 then return 0 end
+    if dot>=0 then return nil end
+    local disc=dot*dot-(dx*dx+dy*dy+dz*dz)*c
+    if disc<0 then return nil end
+    local entry=c/(sqrt(disc)-dot)
+    if entry<=1 then return entry end
+    return nil
+end
 function S.gravity(b,r)
     if b.kind=="hole" or b.kind=="quasar" then return 5.4/max(.025,r-1)^2 end -- Paczynski-Wiita
     return mu(b)/max(1,r)^2
@@ -89,21 +109,40 @@ function S.step(b,f,dt)
         end
         -- A held inward burn on final approach cancels transverse drift.
         -- Coasting or flying tangentially still allows a flyby.
-        if b.land and not f.assist and r<2.5 and ax*x+ay*y+az*z<-.88*thrust then
-            ax=ax-(u-x*radial)*1.97 ay=ay-(v-y*radial)*1.97 az=az-(w-z*radial)*1.97
+        if (b.land or hole and f.yaw) and not f.assist and r<(hole and 7 or 3.75) and ax*x+ay*y+az*z<-.88*thrust then
+            local strength=hole and .92 or 1.97
+            ax=ax-(u-x*radial)*strength ay=ay-(v-y*radial)*strength az=az-(w-z*radial)*strength
         end
         local power=norm(ax,ay,az)
         local ratio=min(1,thrust/max(.00001,power))
         if f.air<=0 and not f.assist then ratio=0 end
-        f.power=power*ratio/thrust
+        -- Continue the pad's vertical thrust while the pilot steers. The
+        -- reserve is separate from attitude thrusters and tapers off.
+        local reserve=0
+        if f.reserve then
+            if not b.land or f.assist or r>1.04 or ax*x+ay*y+az*z<-.55*thrust then
+                f.reserve=nil
+            else
+                reserve=(k+.13)*min(1,f.reserve/.065)
+                f.reserve=f.reserve>d and f.reserve-d or nil
+            end
+        end
+        f.power=min(1,(power*ratio+reserve)/thrust)
         f.air=math.clamp(f.air+d*(1.8-4.2*f.power),0,100)
-        u=u+d*(ax*ratio-u*drag-x*k*.5)
-        v=v+d*(ay*ratio-v*drag-y*k*.5)
-        w=w+d*(az*ratio-w*drag-z*k*.5)
-        f.px=f.px+u*d f.py=f.py+v*d f.pz=f.pz+w*d
+        local radialAcc=reserve-k*.5
+        u=u+d*(ax*ratio-u*drag+x*radialAcc)
+        v=v+d*(ay*ratio-v*drag+y*radialAcc)
+        w=w+d*(az*ratio-w*drag+z*radialAcc)
+        local hit=S.contact(f.px,f.py,f.pz,u*d,v*d,w*d,1)
+        local span=d*(hit or 1)
+        f.px=f.px+u*span f.py=f.py+v*span f.pz=f.pz+w*span
         f.r=norm(f.px,f.py,f.pz)
-        if f.r<=1.00001 then
-            if b.land and norm(u,v,w)<.38 then return true,"land" end
+        if hit then
+            f.vx,f.vy,f.vz=u,v,w
+            f.speed=norm(u,v,w)
+            f.vr=(f.px*u+f.py*v+f.pz*w)/max(f.r,1e-8)
+            f.r=1 f.clock=hole and 0 or 1
+            if b.land and f.speed<.38 then return true,"land" end
             return false
         end
         local g=S.gravity(b,f.r)*.5*d/f.r
