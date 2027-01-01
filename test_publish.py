@@ -14,6 +14,37 @@ class TestUpload(unittest.TestCase):
         self.assertTrue(root.findall(".//Item[@class='Script']"))
         refs = [n.attrib["referent"] for n in root.iter("Item")]
         self.assertEqual(len(refs), len(set(refs)))
+    def test_grid(self):
+        level = ET.parse(PLACE.with_suffix(".rbxlx"))
+        names = {p.text for p in level.findall(".//Item/Properties/string[@name='Name']")}
+        self.assertIn("WhiteGrid", names)
+        self.assertIn("Base", names)
+        self.assertEqual(len([n for n in names if n and n.startswith("Tile")]), 27**2)
+        self.assertFalse({"Platform1", "TestBeacon", "Finish"} & names)
+        self.assertEqual(len(level.findall(".//Item[@class='SpawnLocation']")),1)
+
+    def test_cinematic(self):
+        level = ET.parse(PLACE.with_suffix(".rbxlx"))
+        for service, kind, name, file in [
+            ("StarterPlayerScripts","LocalScript","Eclipse","Eclipse.client.lua"),
+            ("ReplicatedStorage","ModuleScript","Aura","Aura.lua"),
+            ("ReplicatedStorage","ModuleScript","Orbit","Orbit.lua"),
+            ("ReplicatedStorage","ModuleScript","Glass","Glass.lua"),
+            ("ReplicatedStorage","ModuleScript","Theatre","Theatre.lua"),
+            ("ServerScriptService","Script","ReturnToGrid","ReturnToGrid.server.lua"),
+        ]:
+            nodes=level.findall(f".//Item[@class='{service}']/Item[@class='{kind}']")
+            matches=[item for item in nodes if item.findtext("./Properties/*[@name='Name']")==name]
+            self.assertEqual(len(matches),1,f"{service}/{name}")
+            source=matches[0].findtext("./Properties/*[@name='Source']") or ""
+            expected=(PLACE.parent/"src"/file).read_text(encoding="utf-8")
+            self.assertEqual(source.strip(),expected.strip(),file)
+            if kind=="LocalScript":
+                self.assertIn("FARMAR AURA",source)
+                self.assertIn("button.Activated:Connect(activate)",source)
+                self.assertIn("skip.Activated:Connect(finish)",source)
+                self.assertIn("Run:UnbindFromRenderStep",source)
+
     def check_upload(self, mode):
         calls=[]
         def mock(key,path,method="GET",body=None,content_type=None):

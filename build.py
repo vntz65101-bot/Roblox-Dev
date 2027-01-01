@@ -1,4 +1,4 @@
-"""Generate original Roblox test map and serialize with Rojo."""
+"""Generate the white test grid and bundle the client-only cinematic with Rojo."""
 import json
 import os
 from pathlib import Path
@@ -15,26 +15,40 @@ def block(xyz, size, rgb, name="Part", material="Plastic"):
         "CFrame":[*xyz, 1,0,0,0,1,0,0,0,1], "Size":size
     }}
 world = {"$className":"Workspace"}
-world["TestFloor"] = block([0,-1,0],[100,2,64],[35,42,61])
-world["Spawn"] = block([-34,1,0],[8,1,8],[25,180,156],"SpawnLocation")
-world["Spawn"]["$properties"].update({"Neutral":True,"Duration":0})
-for n in range(6):
-    world[f"Platform{n+1}"] = block([-22+n*7,.6+n*.25,0],[5.5,1,7],[86,112,194])
-world["Finish"] = block([27,2.5,0],[11,1,11],[254,200,85])
-world["TestBeacon"] = block([27,7,0],[2,8,2],[105,245,202],material="Neon")
-world["TestBeacon"]["BeaconLight"] = {"$className":"PointLight","$properties":{"Brightness":2,"Range":16}}
-(GEN / "ConnectionTest.server.lua").write_text('''print("ROBLOX-DEV: script carregado")
-local beacon = workspace:WaitForChild("TestBeacon")
-local light = beacon:WaitForChild("BeaconLight")
-while true do
-    light.Enabled = not light.Enabled
-    task.wait(1)
-end
-''', encoding="utf-8")
+world["Base"] = block([0,-1.02,0],[768,2,768],[176,181,193],"Part","SmoothPlastic")
+world["Spawn"] = block([0,.08,0],[8,.16,8],[255,255,255],"SpawnLocation")
+world["Spawn"]["$properties"].update({"Neutral":True,"Duration":0,"Transparency":1,"CanCollide":False})
+# No decals, no dependencies. One collider, with thin cosmetic tiles over it.
+grid = {"$className":"Model"}
+for x in range(-13,14):
+    for z in range(-13,14):
+        shade = 233 if (x+z)%2 else 244
+        tile = block([x*8,-.05,z*8],[7.947,.1,7.947],[shade,shade+1,shade+3],"Part","SmoothPlastic")
+        tile["$properties"].update({"CanCollide":False,"CanTouch":False,"CastShadow":False})
+        grid[f"Tile{x+13}_{z+13}"] = tile
+world["WhiteGrid"] = grid
+for i,(x,z,w,d) in enumerate(((0,246,768,276),(0,-246,768,276),(246,0,276,216),(-246,0,276,216))):
+    rim = block([x,-.05,z],[w,.1,d],[239,240,242],"Part","SmoothPlastic")
+    rim["$properties"].update({"CanCollide":False,"CanTouch":False,"CastShadow":False})
+    world[f"Horizon{i}"] = rim
 project = {"name":"RobloxDev","tree":{"$className":"DataModel","Workspace":world,
-    "ServerScriptService":{"$className":"ServerScriptService","ConnectionTest":{"$path":"ConnectionTest.server.lua"}},
+    "ServerScriptService":{"$className":"ServerScriptService","ReturnToGrid":{"$path":"../src/ReturnToGrid.server.lua"}},
     "Lighting":{"$className":"Lighting"},
-    "ReplicatedStorage":{"$className":"ReplicatedStorage"}}}
+    "ReplicatedStorage":{
+        "$className":"ReplicatedStorage",
+        "Aura":{"$path":"../src/Aura.lua"},
+        "Orbit":{"$path":"../src/Orbit.lua"},
+        "Glass":{"$path":"../src/Glass.lua"},
+        "Theatre":{"$path":"../src/Theatre.lua"}
+    },
+    "StarterPlayer":{
+        "$className":"StarterPlayer",
+        "StarterPlayerScripts":{
+            "$className":"StarterPlayerScripts",
+            "Eclipse":{"$path":"../src/Eclipse.client.lua"}
+        }
+    }
+}}
 project_path = GEN/"default.project.json"
 project_path.write_text(json.dumps(project,indent=2),encoding="utf-8")
 rojo = os.environ.get("ROJO_BIN",str(ROOT / ".tools" / "rojo"))

@@ -1,6 +1,8 @@
 # Roblox Dev
 
-Integração experimental para gerar um mapa Roblox binário e testar a API oficial de publicação de lugares sem Studio no iPhone.
+O mapa de teste tem uma base quadriculada branca e um botão **FARMAR AURA**. Cada jogador controla a própria sequência de 19 segundos. O avatar que aparece durante a cena é uma cópia local. Toque em **Pular** para voltar ao mapa. No teclado, use Q. No controle, use Y.
+
+A cena usa os efeitos e as texturas integradas do Roblox. A câmera e a iluminação voltam ao estado anterior ao concluir, pular ou renascer. A atualização do mapa pelo GitHub dispensa o Studio no celular.
 
 ## Configuração única
 
@@ -23,9 +25,15 @@ O modo publish substitui o mapa alvo pela cena gerada. Confirme o ID e que o jog
 ## Arquivos
 
 - `install_rojo.py`: instala a versão fixada do Rojo e valida seu checksum.
-- `build.py`: gera a cena experimental com plataformas, spawn e luz controlada por um script e serializa o mapa com Rojo.
+- `build.py` gera o piso, o ponto de início e a estrutura de scripts com Rojo.
+- `src/Eclipse.client.lua` controla o botão, o som, a câmera e a restauração.
+- `src/Aura.lua` monta o avatar local, a pose e os arcos de energia.
+- `src/Orbit.lua` descreve as curvas da galáxia e do buraco negro.
+- `src/Theatre.lua` desenha as curvas, o céu, as rochas e as fissuras.
+- `src/Glass.lua` divide o céu em fragmentos de vidro.
+- `src/ReturnToGrid.server.lua` traz de volta quem sai da base.
 - `publish.py`: envia apenas o mapa gerado ao endpoint oficial e confirma a revisão.
-- `test_publish.py`: valida a estrutura XML gerada pelo Rojo, o cabeçalho binário e simula as respostas da API. Os testes reais de rascunho e publicação concluíram com sucesso; a execução do jogo ainda precisa ser verificada.
+- `test_publish.py`: valida a estrutura XML gerada pelo Rojo, o cabeçalho binário e simula as respostas da API. Confere também se o mapa inclui todos os scripts e os blocos do piso. O teste de desempenho deve ser feito no aplicativo do Roblox.
 - `.github/workflows/roblox.yml`: validação em push e execução manual com opções de rascunho e publicação.
 - `.github/workflows/save-test.yml`: modifica apenas a versão não publicada quando o arquivo de solicitação `.roblox/save-request.txt` é alterado. Não altera a audiência ou versão publicada.
 - `.github/workflows/publish-approved.yml`: atualiza a versão jogável apenas quando a solicitação `.roblox/publish-request.txt` é alterada. Faça isso somente com aprovação explícita da publicação e depois de confirmar o mapa de teste. Não altera a audiência.
