@@ -70,7 +70,7 @@ def upload(place_id, key, mode, send=request, sleep=time.sleep):
             revision = str(asset.get("revisionId",""))
             if not re.fullmatch(r"[0-9]+",revision):
                 raise RuntimeError("A revisão não foi confirmada.")
-            print(f"Sucesso! Place ID {place_id} — revisão {revision} — modo {mode}.")
+            print(f"Sucesso! Revisão {revision} — modo {mode}.")
             return revision
         sleep(4)
     raise RuntimeError("Operação ainda pendente; verifique no Creator Dashboard antes de repetir.")
