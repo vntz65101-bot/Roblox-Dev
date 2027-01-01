@@ -150,49 +150,58 @@ local function start(run)
         end
         local s=Orbit.at(time)
         local night=s.night
-        local out=ease(17.03,18.32,time)
-        local turn=ease(.38,2.56,time)
-        local charge=ease(.08,.96,time)*(1-ease(16.96,17.79,time))
+        local out=ease(16.95,17.88,time)
+        local turn=ease(.47,2.51,time)
+        local charge=ease(.12,1.14,time)*(1-ease(16.98,17.97,time))
         local up=s.lift*(1-out)
         local wide=math.clamp(cam.ViewportSize.X/math.max(1,cam.ViewportSize.Y),.44,2.55)
-        local offset=min(1,wide/1.54)
-        local zoom=math.clamp(height/3,.85,1.3)
-        local dist=(9.6+turn*11.25-s.pull*2.25+s.tunnel*4.1-s.blast*1.7)*zoom
-        local pitch=.049+turn*(.205+.041*s.fold)+.105*up
-        local yaw=(1-turn)*2.78+.067*sin(time*.7)
-        local x=-offset*(turn*3.16+.32*sin(time*.73))*(1-up*.64)
-        local y=(2.66+.41*sin(time*.91)+up*36)*zoom
+        local offset=min(1,wide/1.88)
+        local zoom=math.clamp(height/3,.81,1.32)
+        local crouch=ease(.12,.79,time)*(1-ease(.86,1.32,time))
+        local cast=ease(.88,1.36,time)*(1-ease(1.47,2.89,time))
+        local recoil=ease(14.94,15.44,time)*(1-ease(15.52,16.87,time))
+        local dist=(10.9+turn*13.35-.72*cast-s.pull*.94+s.tunnel*3.1+recoil*2.18)*zoom
+        local pitch=.063+turn*(.223+.038*s.fold)+.086*up
+        local yaw=(1-turn)*2.86+.062*sin(time*.78)
+        local x=-offset*(turn*5.76+.23*sin(time*.73))*(1-up*.64)*zoom
+        -- Translate the stage and camera together. Interpolating an unlifted
+        -- body against a rising camera used to put the player below the frame.
+        local rise=up*36*zoom
+        local y=(2.82+.22*sin(time*.91)-.36*cast)*zoom+rise
         local kick=s.shake
         local shot=origin*rot(0,yaw,0)*cf(x+kick*sin(time*31),y+kick*sin(time*23),dist)*
-            rot(pitch,0,.005*sin(time*1.27)+.019*kick*sin(time*17))
+            rot(pitch,0,.004*sin(time*1.27)+.013*kick*sin(time*17))
         local back=ease(18.46,18.64,time)
         curtain.Visible=time>18.04
         if curtain.Visible then
             curtain.BackgroundTransparency=1-ease(18.04,18.44,time)+ease(18.66,19.12,time)
         end
-        local fov=54+turn*3+s.tunnel*6-s.pull*4+s.blast*8
+        local fov=54+turn*3+cast*2.65+s.tunnel*5-s.pull*3+recoil*6
         cam.FieldOfView=fov+(run.fov-fov)*back
         cam.CFrame=shot:Lerp(run.pose,back)
         cam.Focus=cam.CFrame*cf(0,0,-dist)
         local focal=50/math.tan(math.rad(fov)*.5)
-        local hover=charge*(.64+.14*sin(3.01*time))
-        local rest=origin*cf(0,height+hover,0)*rot(-.065*charge,.12*sin(time),0)
-        local reach=1+3*s.collapse+3*s.blast
-        local floating=shot*cf((1.42+.72*sin(time))*offset,-3.98+.53*sin(time*2),-dist-reach)*
-            rot(-pitch-.15,.34*sin(time),.13*sin(time*1.72))
+        local hover=(.16*charge+.68*cast+.1*sin(3.01*time)*charge-.13*crouch)*zoom
+        local rest=origin*cf(0,height+hover+rise,0)*rot(-.054*charge,.09*sin(time),0)
+        local approach=ease(11.71,14.81,time)*(1-ease(15.28,17.33,time))
+        local reach=(.4+6.6*approach-3*recoil)*zoom
+        local ax=(3.88-1.92*approach+.42*sin(time*2))*offset*zoom
+        local ay=(-4.72+2.78*approach+.46*sin(time*2)-recoil)*zoom
+        local floating=shot*cf(ax,ay,-dist-reach)*
+            rot(-pitch-.12+.23*recoil,.29*sin(time*.97),.19*sin(time*1.82)-.28*approach)
         perform(s,rest:Lerp(floating,up),charge,up)
         Lighting.Brightness=lit.Brightness*(1-night)
-        Lighting.Ambient=lit.Ambient:Lerp(rgb(10,9,27),night)
-        Lighting.OutdoorAmbient=lit.OutdoorAmbient:Lerp(rgb(12,11,28),night)
+        Lighting.Ambient=lit.Ambient:Lerp(rgb(25,24,55),night)
+        Lighting.OutdoorAmbient=lit.OutdoorAmbient:Lerp(rgb(33,33,61),night)
         Lighting.EnvironmentDiffuseScale=lit.EnvironmentDiffuseScale*(1-night)
         Lighting.EnvironmentSpecularScale=lit.EnvironmentSpecularScale*(1-night)
         Lighting.ClockTime=lit.ClockTime*(1-night)
         grade.TintColor=rgb(255,255,255):Lerp(rgb(215,222,255),night)
-        grade.Contrast=.064*night
+        grade.Contrast=.039*night
         grade.Saturation=.11*night
-        grade.Brightness=.052*s.glow+.041*s.blast
-        bloom.Intensity=.18+.43*night+.16*s.glow
-        bloom.Threshold=1.13-.36*night
+        grade.Brightness=.017*s.glow+.012*s.blast
+        bloom.Intensity=.12+.27*night+.064*s.glow-.15*s.blast
+        bloom.Threshold=1.12-.19*night+.09*s.blast
         draw(s,shot,focal,quality,max(.64,min(1,wide/1.33)))
         sound(s)
     end

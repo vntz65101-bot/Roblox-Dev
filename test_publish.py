@@ -30,6 +30,7 @@ class TestUpload(unittest.TestCase):
             ("ReplicatedStorage","ModuleScript","Aura","Aura.lua"),
             ("ReplicatedStorage","ModuleScript","Orbit","Orbit.lua"),
             ("ReplicatedStorage","ModuleScript","Glass","Glass.lua"),
+            ("ReplicatedStorage","ModuleScript","Stardust","Stardust.lua"),
             ("ReplicatedStorage","ModuleScript","Theatre","Theatre.lua"),
             ("ServerScriptService","Script","ReturnToGrid","ReturnToGrid.server.lua"),
         ]:

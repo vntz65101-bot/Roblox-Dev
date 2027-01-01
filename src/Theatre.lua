@@ -2,6 +2,7 @@
 -- camera's focal distance lets us use the same layout at any aspect ratio.
 local Orbit = require(script.Parent:WaitForChild("Orbit"))
 local Glass = require(script.Parent:WaitForChild("Glass"))
+local Dust = require(script.Parent:WaitForChild("Stardust"))
 local V, CF, angles = Vector3.new,CFrame.new,CFrame.Angles
 local rgb, sin, cos, pi = Color3.fromRGB,math.sin,math.cos,math.pi
 local min,max,abs,ease = math.min,math.max,math.abs,Orbit.ease
@@ -29,11 +30,12 @@ local palette={
     plasma={rgb(165,148,255),1.13,"",0,.34},
     azure={rgb(48,49,205),.98,"",0,.32},
     ultra={rgb(145,21,226),1.03,"",0,.33},
-    mistBlue={rgb(35,87,255),1.24,SMOKE,5,.77,true},
-    mistViolet={rgb(162,61,255),1.35,SMOKE,6,.75,true},
-    cluster={rgb(225,218,255),1.93,SPARK,3.1,.88,true},
+    mistBlue={rgb(34,84,253),1.34,SMOKE,0,.72,true},
+    mistViolet={rgb(154,59,251),1.29,SMOKE,0,.70,true},
+    cloudIce={rgb(84,155,255),1.24,SMOKE,0,.73,true},
+    pearlFog={rgb(213,192,255),1.64,SMOKE,0,.84,true},
     flare={rgb(198,185,255),1.82,"",0,.99,true},
-    star={rgb(187,145,255),2.3,SMOKE,0,.94,true}
+    star={rgb(177,132,253),1.44,SMOKE,0,.76,true}
 }
 local levels={{},{}}
 local function opacity(a,tip)
@@ -73,9 +75,8 @@ local function poolFor(parent)
             beam.Color=mat.sequence
             beam.Brightness=mat[2]
             beam.Texture=mat[3]
-            beam.TextureMode=mat[4]>0 and Enum.TextureMode.Wrap or Enum.TextureMode.Stretch
-            beam.TextureLength=max(mat[4],1)
-            beam.TextureSpeed=mat[4]>0 and .56 or 0
+            beam.TextureMode=Enum.TextureMode.Stretch
+            beam.TextureLength=1
         end
         if line.n~=n then beam.Segments=n line.n=n end
         local fade=opacity(alpha*mat[5],mat[6])
@@ -114,45 +115,83 @@ local function nightSky(parent,rand)
             Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(d*(.55+rand()*.63),d),
             Image=SMOKE,Rotation=rand()*360,ImageColor3=c,ImageTransparency=transparency})
     end
-    local tones={rgb(35,13,107),rgb(16,37,150),rgb(28,100,241),rgb(89,43,206),rgb(46,164,255)}
-    for i=1,138 do
+    local tones={rgb(25,14,106),rgb(8,29,184),rgb(25,81,244),rgb(73,42,181),rgb(48,153,255)}
+    for i=1,164 do
         local a=(rand()-.5)*2450
-        local y=674-.38*a+155*sin(a*.006+1.1)+(rand()+rand()-1)*284
-        local d=i<=52 and 330+rand()*425 or 65+rand()*246
+        local y=706-.43*a+107*sin(a*.005+1.2)+(rand()+rand()-1)*215
+        local d=i<=52 and 200+rand()*417 or 54+rand()*203
         local color=tones[i<=52 and i%2+1 or i%5+1]
         if i%7==0 then color=rgb(0,2,16) end
-        cloud(1550+a,y,d,color,.21+.51*rand())
+        cloud(1550+a,y,d,color,.09+.35*rand())
     end
     for i=1,570 do
-        local w=1+rand()^5*2.45
+        local w=2.1+rand()^4*3.28
         local x,y=rand()*3100,rand()*1400
-        if w>3 then cloud(x,y,28,rgb(109,83,255),.28) end
+        if w>4.8 then cloud(x,y,28,rgb(109,83,255),.28) end
         new("Frame",sky,{BorderSizePixel=0,Position=UDim2.fromOffset(x,y),
             Size=UDim2.fromOffset(w,w),BackgroundColor3=i%3==0 and rgb(114,165,255) or rgb(238,223,255),
-            BackgroundTransparency=.10+rand()*.69})
+            BackgroundTransparency=.045+rand()*.52})
     end
     return function(s,cam,focal)
-        local on=s.night>.015
+        local on=s.night>.71
+        screen.Transparency=1-s.night
+        if s.night>.001 then
+            screen.CFrame=cam*CF(4*sin(s.time*.6),4*cos(s.time*.4),-focal*1.8)*angles(0,0,.019*s.time)
+        end
         if gui.Enabled~=on then gui.Enabled=on end
         if on then
-            screen.CFrame=cam*CF(4*sin(s.time*.6),4*cos(s.time*.4),-focal*1.8)*angles(0,0,.029*s.time)
-            sky.BackgroundTransparency=1-min(1,s.night*1.37)
-            gui.Brightness=s.night*(1-.62*s.tunnel+1.17*s.blast+.13*s.glow)
+            sky.BackgroundTransparency=1-s.night
+            gui.Brightness=ease(.71,1,s.night)*(1.4-1.04*s.tunnel+.34*s.blast+.09*s.glow)
         end
     end
 end
 
-local function sparks(parent,texture,color,lo,hi,speed,life,count)
-    local nk=NumberSequenceKeypoint.new
-    local node=new("ParticleEmitter",parent,{
-        Texture=texture,Color=ColorSequence.new(color),LightInfluence=0,LightEmission=1,Brightness=1.7,
-        Enabled=false,Rate=0,Rotation=NumberRange.new(0,360),RotSpeed=NumberRange.new(-80,80),
-        Lifetime=NumberRange.new(life*.68,life),Size=NumberSequence.new(lo,hi),
-        Speed=NumberRange.new(speed*.39,speed),SpreadAngle=Vector2.new(180,180),
-        Transparency=NumberSequence.new({nk(0,.44),nk(.27,.20),nk(1,1)})})
-    return function() node:Emit(count) end
+-- The burst is coloured gas in projection, with a short hot core and a
+-- much longer expanding cloud. Alpha compositing puts a ceiling on highlights.
+local function supernova(parent,random)
+    local panel=part(parent,"Afterglow")
+    local gui=new("SurfaceGui",panel,{Face=Enum.NormalId.Back,LightInfluence=0,
+        SizingMode=Enum.SurfaceGuiSizingMode.FixedSize,CanvasSize=Vector2.new(1152,1152),
+        Brightness=1,Enabled=false,AlwaysOnTop=false})
+    local groups={}
+    local shades={rgb(46,27,215),rgb(127,27,229),rgb(194,39,252),rgb(224,88,227),
+        rgb(238,149,241),rgb(139,58,235),rgb(236,68,217)}
+    local anchor=Vector2.new(.5,.5)
+    for band=1,3 do
+        local cloud=new("Frame",gui,{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=band})
+        groups[band]=cloud
+        for j=1,44 do
+            local a=j*2.39996+.25*random()
+            local r=(.35+.65*random())*(534-band*98)
+            if j%4==0 then r=r*random() end
+            local x,y=576+r*cos(a),576+r*sin(a)*.95
+            local d=125+random()*197
+            local shade=band==1 and 1+j%2 or 3+j%5
+            new("ImageLabel",cloud,{BackgroundTransparency=1,Image=SMOKE,AnchorPoint=anchor,
+                Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(d,d*(.67+.55*random())),
+                ImageTransparency=.045+random()*.29,ImageColor3=shades[shade],
+                Rotation=360*random(),ZIndex=band})
+        end
+    end
+    local spark=new("ParticleEmitter",panel,{Texture=SPARK,Color=ColorSequence.new(rgb(194,172,255)),
+        LightInfluence=0,LightEmission=.82,Brightness=1.12,Enabled=false,Rate=0,
+        Lifetime=NumberRange.new(.44,.97),Size=NumberSequence.new(1.57,.19),
+        Speed=NumberRange.new(27,98),SpreadAngle=Vector2.new(180,180),Transparency=NumberSequence.new(.18,1)})
+    local fired=false
+    return function(s,cam,focal)
+        local t=s.time
+        gui.Enabled=s.blast>.002
+        if not gui.Enabled then return end
+        local u=ease(14.89,16.42,t)
+        local scale=1.13
+        local d=(4+162*u^.38)*scale
+        panel.Size=V(d,d,.05)
+        panel.CFrame=cam*CF(s.cx*scale,s.cy*scale,-focal*scale)
+        gui.Brightness=s.blast*(1.22+.68*math.exp(-((t-15.38)/.165)^2))
+        for i,group in ipairs(groups) do group.Rotation=(i-2.34)*(t-15)*18 end
+        if not fired and t>=15.11 then fired=true spark:Emit(55) end
+    end
 end
-
 local function strata(parent,rand)
     local chips={}
     for i=1,43 do
@@ -194,7 +233,7 @@ local function fissures(parent,origin,rand)
             local goal=new("Attachment",base,{Position=p})
             local function thread(w,color)
                 return new("Beam",base,{Attachment0=prev,Attachment1=goal,Width0=w,Width1=w*.8,
-                    Color=ColorSequence.new(color),Brightness=2.14,LightEmission=1,LightInfluence=0,
+                    Color=ColorSequence.new(color),Brightness=1.38,LightEmission=1,LightInfluence=0,
                     FaceCamera=true,Enabled=false,Segments=1})
             end
             local w=(split and .062 or .032)*(1-j/(n*1.34))
@@ -204,7 +243,7 @@ local function fissures(parent,origin,rand)
         end
     end
     for i=1,10 do
-        path(V(0,.036,0),i*pi*.2,9,3.3,rand()*.84,true)
+        path(V(0,.071,0),i*pi*.2,9,3.3,rand()*.84,true)
     end
     return function(s)
         local decay=1-ease(10.7,12.62,s.time)
@@ -230,22 +269,24 @@ function Theatre.new(parent,origin)
     core.Shape=Enum.PartType.Cylinder
     local frame,warm=poolFor(plane)
     local sky=nightSky(parent,rand)
+    local dust=Dust.new(parent,Orbit.stream(98981))
     local fracture=Glass.new(parent,rand)
     local rocks=strata(parent,rand)
     local floor=fissures(parent,origin,rand)
+    -- A local matte covers the white tiles only at night. Fissures sit above it.
+    local matte=part(parent,"LunarFloor")
+    matte.Material=Enum.Material.SmoothPlastic
+    matte.Size=V(765,.05,765)
+    matte.CFrame=CF(0,-.006,0)
+    matte.Color=rgb(52,54,76)
     local lightRig=part(parent,"Bounce")
     local light=new("PointLight",lightRig,{Color=rgb(147,122,255),Brightness=0,Range=31,Shadows=false})
-    local epicentre=part(parent,"Supernova")
-    local shock={
-        sparks(epicentre,SMOKE,rgb(83,45,255),15,40,57,1.24,87),
-        sparks(epicentre,SMOKE,rgb(255,62,213),12,32,35,1.16,50),
-        sparks(epicentre,SPARK,rgb(145,194,255),4,.8,80,1.5,135),
-    }
-    local fired=false
+    local nova=supernova(parent,Orbit.stream(93156))
     local function tick(s,cam,focal,quality,fit)
         local t=s.time
         sky(s,cam,focal)
         focal=focal/fit
+        dust(s,cam,focal)
         local center=cam*CF(0,0,-focal)
         plane.CFrame=center
         if t<6.6 then warm(690) end
@@ -257,14 +298,11 @@ function Theatre.new(parent,origin)
         else core.Transparency=1 end
         frame(s,bank,quality)
         floor(s)
-        lightRig.CFrame=origin*CF(0,5,-7-3*s.fold)
-        light.Brightness=s.night*(1.29+.33*sin(t*2.5)+s.glow*1.19)
+        matte.Transparency=1-ease(.04,.85,s.night)
+        lightRig.CFrame=origin*CF(-3,4.2,-5-3*s.fold)
+        light.Brightness=s.night*(.64+.09*sin(t*2.5)+s.glow*.18)
         rocks(s,cam,focal)
-        if not fired and t>=15.07 then
-            fired=true
-            epicentre.CFrame=center*CF(s.cx,s.cy,7)
-            for _,burst in ipairs(shock) do burst() end
-        end
+        nova(s,cam,focal)
         if t>12 then fracture(s,cam,focal*fit) end
     end
     return tick

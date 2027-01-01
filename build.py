@@ -39,6 +39,7 @@ project = {"name":"RobloxDev","tree":{"$className":"DataModel","Workspace":world
         "Aura":{"$path":"../src/Aura.lua"},
         "Orbit":{"$path":"../src/Orbit.lua"},
         "Glass":{"$path":"../src/Glass.lua"},
+        "Stardust":{"$path":"../src/Stardust.lua"},
         "Theatre":{"$path":"../src/Theatre.lua"}
     },
     "StarterPlayer":{

@@ -29,6 +29,8 @@ O modo publish substitui o mapa alvo pela cena gerada. Confirme o ID e que o jog
 - `src/Eclipse.client.lua` controla o botão, o som, a câmera e a restauração.
 - `src/Aura.lua` monta o avatar local, a pose e os arcos de energia.
 - `src/Orbit.lua` descreve as curvas da galáxia e do buraco negro.
+- `src/Stardust.lua` distribui as estrelas e controla a rotação e a inclinação dos braços.
+- `texlua tests/orbit.lua` verifica a projeção e as transições da cena em uma simulação local.
 - `src/Theatre.lua` desenha as curvas, o céu, as rochas e as fissuras.
 - `src/Glass.lua` divide o céu em fragmentos de vidro.
 - `src/ReturnToGrid.server.lua` traz de volta quem sai da base.
