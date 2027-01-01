@@ -1,0 +1,1 @@
+Solicitação 001: publicar a versão de teste no mapa configurado, conforme autorização. Não alterar a audiência da experiência.
