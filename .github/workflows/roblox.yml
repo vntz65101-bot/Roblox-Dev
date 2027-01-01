@@ -1,12 +1,5 @@
 name: Roblox - mapa de teste
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'build.py'
-      - 'publish.py'
-      - 'test_publish.py'
-      - '.github/workflows/roblox.yml'
   workflow_dispatch:
     inputs:
       mode:
