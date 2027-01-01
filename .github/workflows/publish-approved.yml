@@ -1,0 +1,30 @@
+name: Roblox - publicar teste aprovado
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.roblox/publish-request.txt'
+permissions:
+  contents: read
+concurrency:
+  group: roblox-test-place
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Gerar e validar mapa
+        run: |
+          python3 install_rojo.py
+          python3 build.py
+          python3 -m unittest -v test_publish.py
+      - name: Atualizar versão jogável aprovada do mapa privado
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+          UPLOAD_MODE: publish
+        run: python3 publish.py
