@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASE = "https://apis.roblox.com/assets/v1/"
-PLACE = Path(__file__).with_name("test-place.rbxlx")
+PLACE = Path(__file__).with_name("test-place.rbxl")
 
 class RejectRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -37,7 +37,7 @@ def multipart(place_id, published, file):
     data = json.dumps({"assetId":place_id, "assetType":"Place", "published":published})
     return (
        f"--{boundary}\r\nContent-Disposition: form-data; name=\"request\"\r\n\r\n{data}\r\n"
-       f"--{boundary}\r\nContent-Disposition: form-data; name=\"fileContent\"; filename=\"test-place.rbxlx\"\r\nContent-Type: application/xml\r\n\r\n"
+       f"--{boundary}\r\nContent-Disposition: form-data; name=\"fileContent\"; filename=\"test-place.rbxl\"\r\nContent-Type: application/octet-stream\r\n\r\n"
     ).encode() + file + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
 def upload(place_id, key, mode, send=request, sleep=time.sleep):
@@ -48,8 +48,8 @@ def upload(place_id, key, mode, send=request, sleep=time.sleep):
     if mode not in ("save","publish"):
         raise ValueError("Modo inválido.")
     content = PLACE.read_bytes()
-    if ET.fromstring(content).tag != "roblox":
-        raise ValueError("Arquivo Roblox XML inválido.")
+    if not content.startswith(b"<roblox!\x89\xff\r\n\x1a\n"):
+        raise ValueError("Arquivo Roblox binário inválido.")
     desired = mode == "publish"
     body, ct = multipart(int(place_id), desired, content)
     res = send(key, f"assets/{place_id}", "PATCH", body, ct)
