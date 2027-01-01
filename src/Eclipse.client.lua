@@ -64,61 +64,61 @@ task.spawn(function()
     end
 end)
 
--- One clock for sound and light. Each voice is owned by the scene folder,
--- so skip, respawn and replay also dispose of the echoes.
-local function audio(parent)
-    local function voice(id,speed,low,mid,high)
-        local sound=new("Sound",parent,{SoundId="rbxasset://sounds/"..id,PlaybackSpeed=speed,Volume=0})
-        new("EqualizerSoundEffect",sound,{LowGain=low,MidGain=mid,HighGain=high})
-        return sound
+-- Creator Store audio. The two score cues are APM Music, effects are
+-- Pro Sound Effects. Times are in scene seconds, including fade windows.
+local cues={
+    -- id, label, start, fade-in end, fade-out start, stop, gain, speed, offset
+    {1845011742,"Black Hole",0,.64,11.2,14.56,.31,1,5},
+    {9114270776,"Electric Whoosh",.68,.72,1.9,2.27,.22,.8,0},
+    {9047413126,"Tension Builder",2.08,2.29,12.98,14.39,.32,.96,0},
+    {9113081793,"Reverse Whoosh",8.04,9.62,13.87,14.72,.29,.97,0},
+    {9120769331,"Sonic Boom",15.025,15.06,15.61,16.92,.46,1.03,0},
+    {9119783907,"Space Explosion",15.12,15.24,15.87,18.68,.24,1,0},
+    {9114890176,"Shattering Glass",16.14,16.17,17.34,18.91,.21,1.07,0},
+}
+local tracks={}
+for i,cue in ipairs(cues) do
+    tracks[i]=new("Sound",ui,{Name=cue[2],SoundId="rbxassetid://"..cue[1],
+        Volume=0,PlaybackSpeed=cue[8],Looped=false})
+end
+-- Preload as soon as the button exists. Loading never holds the camera.
+task.spawn(function()
+    pcall(function() game:GetService("ContentProvider"):PreloadAsync(tracks) end)
+end)
+local function stopScore()
+    for _,sound in ipairs(tracks) do
+        sound.Volume=0
+        sound:Stop()
     end
-    local function bed(rate,low,mid,high)
-        local sound=voice("action_falling.ogg",rate,low,mid,high)
-        sound.Looped=true
-        sound:Play()
-        return sound
-    end
-    local drone=bed(.52,5,-5,-24)
-    local air=bed(1.12,-8,-3,-7)
-    local wave=bed(.79,7,-4,-19)
-    local tones={}
-    for i=1,4 do
-        local v=voice("electronicpingshort.wav",.33,0,-2,-10)
-        new("ReverbSoundEffect",v,{DecayTime=2.6,Density=.85,Diffusion=.96,WetLevel=-12,DryLevel=-5})
-        tones[i]=v
-    end
-    -- Semitone offsets relative to the first note. Sparse ascending harmonics
-    -- for the charge, a lower answer at the fold, two high glass accents.
-    local cues={{.42,0,.085},{1.26,7,.086},{2.18,12,.11},{3.8,15,.054},
-        {5.18,19,.049},{6.61,7,.063},{7.74,0,.073},{9.55,-5,.059},
-        {12.73,0,.051},{15.17,-12,.116},{16.09,24,.075},{16.28,19,.05},{17.32,12,.04}}
-    local k=1
+end
+local function audio()
+    local started={}
     return function(s)
         local t=s.time
-        local function window(a,b,c,d)
-            return ease(a,b,t)*(1-ease(c,d,t))
-        end
-        local charge=window(.03,1.26,1.35,2.51)
-        local pull=window(6.04,12.73,13.21,13.95)
-        local vacuum=window(13.32,14.32,14.4,14.87)
-        local blast=window(15.05,15.19,15.31,16.93)
-        local decay=ease(15.08,16.46,t)
-        drone.PlaybackSpeed=.58-.22*pull+.11*charge-.12*decay
-        drone.Volume=.17*charge+.1*window(1.3,2.37,11.97,13.91)+.22*pull
-        air.PlaybackSpeed=.79+.43*s.fold+.41*vacuum-.52*decay
-        air.Volume=.065*charge+.073*window(2.1,5.4,6.6,8.24)+.084*pull+.18*vacuum+
-            .104*blast+.048*window(16.89,17.27,17.42,18.32)
-        wave.PlaybackSpeed=1.07-.78*ease(15.06,15.74,t)
-        wave.Volume=.34*blast+.067*window(7.1,7.61,7.66,8.56)
-        while cues[k] and t>=cues[k][1] do
-            local cue=cues[k]
-            local note=tones[(k-1)%4+1]
-            if t-cue[1]<.13 and note.IsLoaded then
-                note.PlaybackSpeed=.34*2^(cue[2]/12)
-                note.Volume=cue[3]
-                note:Play()
+        for i,cue in ipairs(cues) do
+            local sound=tracks[i]
+            local begin,finish=cue[3],cue[6]
+            if t>=begin and t<finish then
+                if not started[i] and sound.IsLoaded then
+                    -- A late download joins at the matching sample, never
+                    -- replaying the attack of an event that has already passed.
+                    local pos=cue[9]+(t-begin)*cue[8]
+                    if pos<sound.TimeLength then
+                        sound.TimePosition=pos
+                        sound:Play()
+                        started[i]=true
+                    end
+                end
+                if started[i] then
+                    local gain=cue[7]*ease(begin,cue[4],t)*(1-ease(cue[5],finish,t))
+                    if i==1 and started[3] then gain=gain*(1-.48*ease(2.08,3.1,t)) end
+                    sound.Volume=gain
+                end
+            elseif started[i] then
+                sound.Volume=0
+                sound:Stop()
+                started[i]=nil
             end
-            k=k+1
         end
     end
 end
@@ -135,6 +135,7 @@ local function finish()
     curtain.Visible=false
     if run.controls then pcall(function() run.controls:Enable() end) end
     for k,v in pairs(run.light) do Lighting[k]=v end
+    stopScore()
     if run.folder then run.folder:Destroy() end
     if run.bloom then run.bloom:Destroy() end
     if run.grade then run.grade:Destroy() end
@@ -157,7 +158,7 @@ local function start(run)
     local side=run.root.Position.X>0 and -1 or 1
     local origin=cf(side*52,0,0)*rot(0,side==1 and pi or 0,0)
     local draw=Theatre.new(folder,origin)
-    local sound=audio(folder)
+    local sound=audio()
     local bloom=new("BloomEffect",cam,{Intensity=.18,Size=35,Threshold=1.07})
     run.bloom=bloom
     local grade=new("ColorCorrectionEffect",cam,{TintColor=rgb(255,255,255)})
