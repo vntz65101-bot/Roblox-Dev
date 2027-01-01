@@ -1,1 +1,1 @@
-Solicitação 004: atualizar apenas o áudio de FARMAR AURA no mesmo mapa de teste sem alterar a audiência.
+Solicitação 005: trocar somente a trilha e os efeitos sonoros de FARMAR AURA no mesmo mapa de teste. Manter a audiência atual.
