@@ -25,8 +25,9 @@ O modo publish substitui o mapa alvo pela cena gerada. Confirme o ID e que o jog
 - `install_rojo.py`: instala a versão fixada do Rojo e valida seu checksum.
 - `build.py`: gera a cena experimental com plataformas, spawn e luz controlada por um script e serializa o mapa com Rojo.
 - `publish.py`: envia apenas o mapa gerado ao endpoint oficial e confirma a revisão.
-- `test_publish.py`: valida a estrutura XML gerada pelo Rojo, o cabeçalho binário e simula as respostas da API. O teste real de rascunho concluiu com sucesso; a execução do jogo ainda precisa ser verificada.
+- `test_publish.py`: valida a estrutura XML gerada pelo Rojo, o cabeçalho binário e simula as respostas da API. Os testes reais de rascunho e publicação concluíram com sucesso; a execução do jogo ainda precisa ser verificada.
 - `.github/workflows/roblox.yml`: validação em push e execução manual com opções de rascunho e publicação.
 - `.github/workflows/save-test.yml`: modifica apenas a versão não publicada quando o arquivo de solicitação `.roblox/save-request.txt` é alterado. Não altera a audiência ou versão publicada.
+- `.github/workflows/publish-approved.yml`: atualiza a versão jogável apenas quando a solicitação `.roblox/publish-request.txt` é alterada. Faça isso somente com aprovação explícita da publicação e depois de confirmar o mapa de teste. Não altera a audiência.
 
 Documentação oficial: https://create.roblox.com/docs/cloud/guides/usage-place-publishing
