@@ -1,1 +1,1 @@
-Solicitação 002: atualizar somente o mesmo mapa de teste com a base branca, o botão FARMAR AURA e a sequência de efeitos solicitados. Preservar a audiência atual.
+Solicitação 003: aplicar a correção visual e de enquadramento do FARMAR AURA no mesmo mapa de teste. Preservar a audiência atual.
