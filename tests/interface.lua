@@ -1,0 +1,161 @@
+-- No screenshots or actual Roblox runtime are simulated here.
+math.noise=function() return .2 end
+math.clamp=function(x,a,b) assert(b>=a) return math.max(a,math.min(x,b)) end
+table.clear=function(t) for k in pairs(t) do t[k]=nil end end
+local mathbox={}
+local mt={__index=mathbox}
+local function v(x,y,z)
+    if type(x)=="table" then return x end
+    x,y,z=x or 0,y or 0,z or 0
+    return setmetatable({X=x,Y=y,Z=z,Magnitude=math.sqrt(x*x+y*y+z*z)},mt)
+end
+mt.__add=function(a,b) return v(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
+mt.__sub=function(a,b) return v(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
+mt.__mul=function(a,b)
+    if type(b)~="number" and type(a)~="number" then return a+b end
+    if type(a)=="number" then return b*a end
+    return v(a.X*b,a.Y*b,a.Z*b)
+end
+mt.__unm=function(a) return v(-a.X,-a.Y,-a.Z) end
+function mathbox:Lerp(other,k) return self+(other-self)*k end
+function mathbox:PointToObjectSpace(a) return a-self end
+local any=setmetatable({},{__index=function(t,k) return k end})
+local function sig()
+    return {Connect=function(self,fn) self.call=fn end,Wait=function() end}
+end
+local buttons,instances={},{}
+local actions={}
+local obj={}
+function obj:GetPropertyChangedSignal() return sig() end
+function obj:PivotTo(dest) assert(dest) end
+function obj:Emit(n) assert(n) end
+function obj:Destroy() self.Parent=nil end
+function obj:ClearAllChildren() end
+function obj:Play() end
+function obj:Stop() end
+function obj:Clone() return self end
+function obj:Create() return self end
+function obj:AddItem() end
+function obj:WaitForChild(k) return self[k] or k end
+function obj:GetAttribute(k) return self[k] end
+function obj:SetAttribute(k,n) self[k]=n if self[k.."_sig"] then self[k.."_sig"].call() end end
+function obj:GetAttributeChangedSignal(k) self[k.."_sig"]=sig() return self[k.."_sig"] end
+function obj:RemoveDefaultLoadingScreen() end
+function obj:BindToRenderStep(n,p,f) self.draw=f end
+function obj:FireServer(key,...) table.insert(actions,{key,...}) end
+function obj:FindFirstChild(k) return self[k] end
+function obj:FindFirstChildOfClass(k) return self[k] end
+function obj:WorldToViewportPoint(vv) return v(510,220,54) end
+local function inst(k)
+    local self=setmetatable({ClassName=k},{__index=obj})
+    if k=="TextButton" then
+        self.Activated=sig() self.InputBegan=sig() self.MouseLeave=sig()
+        table.insert(buttons,self)
+    end
+    if k=="ScreenGui" or k=="Frame" then self.AbsoluteSize=v(844,390) end
+    instances[k]=(instances[k] or 0)+1
+    return self
+end
+local fake={new=function(...) return {...} end}
+local function mod(name)
+    local path=(name=="Orbit" or name=="Stardust") and "src" or "cosmos"
+    return assert(loadfile(path.."/"..name..".lua"))()
+end
+script={Parent=inst("Storage")}
+game={IsLoaded=function() return true end}
+local services={}
+function game:GetService(k)
+    if not services[k] then services[k]=inst(k) end
+    return services[k]
+end
+local plr=inst("Player") plr.PlayerGui=inst("PlayerGui") plr.PlayerScripts=inst("PlayerScripts")
+plr.Character=inst("Model") plr.Character.Humanoid=inst("Humanoid")
+plr.Character.HumanoidRootPart=inst("Part") plr.Character.HumanoidRootPart.Parent=plr.Character
+plr.Character.HumanoidRootPart.Position=v(0,58,4)
+game:GetService("Players").LocalPlayer=plr
+local net=inst("Channel")
+game:GetService("ReplicatedStorage").Channel=net
+net.OnClientEvent=sig()
+local ui=game:GetService("UserInputService")
+ui.InputBegan=sig() ui.InputEnded=sig() ui.WindowFocusReleased=sig()
+local run=game:GetService("RunService") run.RenderStepped=sig()
+local enum=setmetatable({RenderPriority={Camera={Value=1}}},{__index=function() return any end})
+Vector2={new=v} Vector3={new=v,zero=v(),xAxis=v(1),zAxis=v(0,0,1)}
+CFrame={new=v,Angles=v,lookAt=v,fromMatrix=v}
+UDim=fake UDim2={fromOffset=v,fromScale=v,new=function(x,a,y,b) return v(a,b) end}
+NumberSequenceKeypoint=fake NumberSequence=fake Color3={fromRGB=v} ColorSequence=fake NumberRange=fake TweenInfo=fake
+Enum=enum Instance={new=inst}
+workspace={Terrain=inst("Terrain"),Gravity=70,CurrentCamera=inst("Camera")}
+workspace.CurrentCamera.ViewportSize=v(844,390)
+local clock=17
+os.clock=function() return clock end
+task={spawn=function(f,...) f(...) end,delay=function(t,f) f() end,defer=function(f) f() end,
+wait=function(t) if t==4 then coroutine.yield() end end}
+warn=function(k,e) error(k.." "..e) end
+local bank={}
+require=function(n)
+    if not bank[n] then bank[n]=mod(n) end
+    return bank[n]
+end
+local function draw()
+    clock=clock+.12
+    run.RenderStepped.call(.12)
+    run.draw(.12)
+end
+local function click(t,pattern)
+    for i=#buttons,1,-1 do
+        local b=buttons[i]
+        if b.Text==t or pattern and string.find(b.Text,t,1,true) then b.Activated.call() return end
+    end
+    error("Button missing "..t)
+end
+mod("Entrada.client")
+local ok,e=coroutine.resume(coroutine.create(function() mod("Flight.client") end))
+assert(ok,e)
+assert(actions[1][1]=="ready")
+local event=net.OnClientEvent.call
+local A,Q,S=require("Atlas"),require("Quest"),require("OrbitSim")
+local version=0
+local d=Q.fresh()
+local state,packet
+local function scene(mode,id,admin,from)
+    version=version+1
+    state={mode=mode,d=d,visit=version,body=id,lab=admin,owner=true,store=true,origin=v(),version=7,from=from,duration=from and S.transit(A.bodies[from],A.bodies[id]) or nil}
+    event("state",state)
+    packet={visit=version,enemies={},hp=110,max=110,cap=100,air=99,dash=0,wave=0}
+    if mode=="orbit" or mode=="route" then packet.f=S.new(A.bodies[id]) end
+    if mode~="menu" and mode~="loading" then event("tick",packet) end
+    draw() draw()
+end
+scene("menu","earth")
+for _=1,40 do draw() end
+click("Som  •  on") click("Abismo") click("INICIAR",true) assert(actions[2][1]=="begin" and actions[2][2]==3)
+scene("loading","earth") scene("ground","earth")
+click("Diário") click("×") click("Base") click("×") click("Atlas") click("×") click("•••") click("×")
+click("ADM") click("Ativar modo de teste")
+scene("loading","earth",true) scene("ground","earth",true)
+click("Viajar para qualquer destino") click("×")
+event("cipher",{1,3,2,4}) click("1") click("3") click("2") click("4")
+assert(actions[#actions][1]=="solve")
+event("ending") click("×") event("credits",3) click("Continuar explorando")
+packet.enemies={{id=2,x=14,y=65,z=42,ax=40,ay=54,az=12,hp=30,max=60,rad=12,boss=true}}
+draw() event("strike",v(1,4,7),v(4,4,8)) event("hit")
+packet.enemies={} draw()
+d.flags.wreck=true event("state",state) draw()
+d.inv={11,22,33} event("state",state) draw()
+click("Construir",true) click("×")
+d.craft.ship=true
+for _,id in ipairs({"earth","mars","luna","oasis","citadel","MW-4-3","M31-6-4"}) do
+    scene("ground",id)
+    for i=1,16 do draw() end
+end
+for _,id in ipairs({"earth","mars","jove","sgr","sat","pulse","death","MW-5","MW-7","sun","M31-5","abyss"}) do
+    scene("route",id,false,"earth")
+    packet.f.gate=.3 packet.f.gateX=.58 packet.f.gateY=.37
+    for i=1,11 do packet.f.t=state.duration*i/11 draw() end
+    scene("orbit",id)
+    if id=="MW-7" then packet.f.raiders=2 event("laser",0) end
+    for i=1,25 do packet.f.t=i*.8 packet.f.r=6-i*.175 draw() end
+end
+scene("menu","earth") click("CONTINUAR",true)
+print("Client event and UI smoke OK",#actions,"requests",version,"scenes",#buttons,"buttons instantiated")

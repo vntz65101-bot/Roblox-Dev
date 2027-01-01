@@ -1,8 +1,6 @@
-# Roblox Dev
+# LIMIAR no Roblox
 
-O mapa de teste tem uma base quadriculada branca e um botão **FARMAR AURA**. Cada jogador controla a própria sequência de 19 segundos. O avatar que aparece durante a cena é uma cópia local. Toque em **Pular** para voltar ao mapa. No teclado, use Q. No controle, use Y.
-
-A cena usa os efeitos e as texturas integradas do Roblox. A câmera e a iluminação voltam ao estado anterior ao concluir, pular ou renascer. A atualização do mapa pelo GitHub dispensa o Studio no celular.
+O fluxo gera a experiência descrita no [guia](README.md). A atualização pelo GitHub permite jogar no celular sem instalar o Studio.
 
 ## Configuração única
 
@@ -24,20 +22,16 @@ O modo publish substitui o mapa alvo pela cena gerada. Confirme o ID e que o jog
 
 ## Arquivos
 
-- `install_rojo.py`: instala a versão fixada do Rojo e valida seu checksum.
-- `build.py` gera o piso, o ponto de início e a estrutura de scripts com Rojo.
-- `src/Eclipse.client.lua` controla o botão, o som, a câmera e a restauração.
-- `src/Aura.lua` monta o avatar local, a pose e os arcos de energia.
-- `src/Orbit.lua` descreve as curvas da galáxia e do buraco negro.
-- `src/Stardust.lua` distribui as estrelas e controla a rotação e a inclinação dos braços.
-- `texlua tests/orbit.lua` verifica a projeção e as transições da cena em uma simulação local.
-- `src/Theatre.lua` desenha as curvas, o céu, as rochas e as fissuras.
-- `src/Glass.lua` divide o céu em fragmentos de vidro.
-- `src/ReturnToGrid.server.lua` traz de volta quem sai da base.
-- `publish.py`: envia apenas o mapa gerado ao endpoint oficial e confirma a revisão.
-- `test_publish.py`: valida a estrutura XML gerada pelo Rojo, o cabeçalho binário e simula as respostas da API. Confere também se o mapa inclui todos os scripts e os blocos do piso. O teste de desempenho deve ser feito no aplicativo do Roblox.
-- `.github/workflows/roblox.yml`: validação em push e execução manual com opções de rascunho e publicação.
-- `.github/workflows/save-test.yml`: modifica apenas a versão não publicada quando o arquivo de solicitação `.roblox/save-request.txt` é alterado. Não altera a audiência ou versão publicada.
-- `.github/workflows/publish-approved.yml`: atualiza a versão jogável apenas quando a solicitação `.roblox/publish-request.txt` é alterada. Faça isso somente com aprovação explícita da publicação e depois de confirmar o mapa de teste. Não altera a audiência.
+- `build.py` monta o projeto do Rojo e inclui os scripts de LIMIAR.
+- `cosmos/Entrada.client.lua` exibe a abertura pelo ReplicatedFirst.
+- `cosmos/Flight.client.lua` gerencia os controles, a câmera e as transições.
+- `cosmos/HUD.lua` contém o menu, o atlas, o laboratório e as ações de toque.
+- `cosmos/Expedition.server.lua` controla as permissões, a persistência e a progressão.
+- `src/Orbit.lua` e `src/Stardust.lua` fornecem os efeitos de projeção. Os demais arquivos do protótipo não entram no mapa.
+- `publish.py` atualiza exclusivamente o destino configurado e aguarda a confirmação do Roblox.
+- `test_publish.py` valida a estrutura XML gerada pelo Rojo, o cabeçalho binário e simula as respostas da API. Confere os scripts incluídos no projeto. O teste de desempenho deve ser feito no aplicativo do Roblox.
+- `.github/workflows/roblox.yml` valida o envio de alterações e permite a execução manual com opções de rascunho e publicação.
+- `.github/workflows/save-test.yml` modifica apenas a versão não publicada quando o arquivo de solicitação `.roblox/save-request.txt` é alterado. Não altera a audiência ou versão publicada.
+- `.github/workflows/publish-approved.yml` atualiza a versão jogável apenas quando a solicitação `.roblox/publish-request.txt` é alterada. Faça isso somente com aprovação explícita da publicação e depois de confirmar o mapa de teste. Não altera a audiência.
 
-Documentação oficial: https://create.roblox.com/docs/cloud/guides/usage-place-publishing
+[Documentação oficial do Roblox](https://create.roblox.com/docs/cloud/guides/usage-place-publishing)

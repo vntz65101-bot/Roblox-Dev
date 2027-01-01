@@ -14,37 +14,38 @@ class TestUpload(unittest.TestCase):
         self.assertTrue(root.findall(".//Item[@class='Script']"))
         refs = [n.attrib["referent"] for n in root.iter("Item")]
         self.assertEqual(len(refs), len(set(refs)))
-    def test_grid(self):
-        level = ET.parse(PLACE.with_suffix(".rbxlx"))
-        names = {p.text for p in level.findall(".//Item/Properties/string[@name='Name']")}
-        self.assertIn("WhiteGrid", names)
-        self.assertIn("Base", names)
-        self.assertEqual(len([n for n in names if n and n.startswith("Tile")]), 27**2)
-        self.assertFalse({"Platform1", "TestBeacon", "Finish"} & names)
+    def test_place(self):
+        level=ET.parse(PLACE.with_suffix(".rbxlx"))
+        names={p.text for p in level.findall(".//Item/Properties/string[@name='Name']")}
+        self.assertNotIn("WhiteGrid", names)
+        self.assertNotIn("Eclipse", names)
         self.assertEqual(len(level.findall(".//Item[@class='SpawnLocation']")),1)
+        self.assertEqual(len(level.findall(".//Item[@class='RemoteEvent']")),1)
+        self.assertIn("Channel", names)
 
-    def test_cinematic(self):
-        level = ET.parse(PLACE.with_suffix(".rbxlx"))
-        for service, kind, name, file in [
-            ("StarterPlayerScripts","LocalScript","Eclipse","Eclipse.client.lua"),
-            ("ReplicatedStorage","ModuleScript","Aura","Aura.lua"),
-            ("ReplicatedStorage","ModuleScript","Orbit","Orbit.lua"),
-            ("ReplicatedStorage","ModuleScript","Glass","Glass.lua"),
-            ("ReplicatedStorage","ModuleScript","Stardust","Stardust.lua"),
-            ("ReplicatedStorage","ModuleScript","Theatre","Theatre.lua"),
-            ("ServerScriptService","Script","ReturnToGrid","ReturnToGrid.server.lua"),
-        ]:
+    def test_campaign(self):
+        level=ET.parse(PLACE.with_suffix(".rbxlx"))
+        components=[
+            ("ReplicatedFirst","LocalScript","Entrada","cosmos/Entrada.client.lua"),
+            ("StarterPlayerScripts","LocalScript","Flight","cosmos/Flight.client.lua"),
+            ("ServerScriptService","Script","Expedition","cosmos/Expedition.server.lua"),
+            ("ServerScriptService","ModuleScript","Landmass","cosmos/Landmass.lua"),
+        ]
+        for name in "Art Atlas Cosmos Field HUD Land Music OrbitSim Quest Orbit Stardust".split():
+            folder="src" if name in ("Orbit","Stardust") else "cosmos"
+            components.append(("ReplicatedStorage","ModuleScript",name,f"{folder}/{name}.lua"))
+        for service,kind,name,file in components:
             nodes=level.findall(f".//Item[@class='{service}']/Item[@class='{kind}']")
             matches=[item for item in nodes if item.findtext("./Properties/*[@name='Name']")==name]
             self.assertEqual(len(matches),1,f"{service}/{name}")
             source=matches[0].findtext("./Properties/*[@name='Source']") or ""
-            expected=(PLACE.parent/"src"/file).read_text(encoding="utf-8")
+            expected=(PLACE.parent/file).read_text(encoding="utf-8")
             self.assertEqual(source.strip(),expected.strip(),file)
-            if kind=="LocalScript":
-                self.assertIn("FARMAR AURA",source)
-                self.assertIn("button.Activated:Connect(activate)",source)
-                self.assertIn("skip.Activated:Connect(finish)",source)
-                self.assertIn("Run:UnbindFromRenderStep",source)
+            self.assertNotIn("FARMAR AURA",source)
+            if name=="Expedition":
+                self.assertIn("if not isOwner(p.plr) then return end",source)
+            if name=="Entrada":
+                self.assertIn("RemoveDefaultLoadingScreen",source)
 
     def check_upload(self, mode):
         calls=[]
