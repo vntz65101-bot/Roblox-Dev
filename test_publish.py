@@ -7,8 +7,9 @@ from publish import PLACE, upload
 
 class TestUpload(unittest.TestCase):
     def test_xml(self):
-        root = ET.parse(PLACE).getroot()
+        root = ET.parse(PLACE.with_suffix(".rbxlx")).getroot()
         self.assertEqual(root.tag, "roblox")
+        self.assertTrue(PLACE.read_bytes().startswith(b"<roblox!\x89\xff\r\n\x1a\n"))
         self.assertTrue(root.findall(".//Item[@class='SpawnLocation']"))
         self.assertTrue(root.findall(".//Item[@class='Script']"))
         refs = [n.attrib["referent"] for n in root.iter("Item")]
