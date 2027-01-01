@@ -53,6 +53,8 @@ class TestUpload(unittest.TestCase):
                  for item in level.findall(".//Item")}
         self.assertIn("UIS.InputChanged:Connect",scripts["HUD"])
         self.assertIn("view.cockpit",scripts["Cosmos"])
+        self.assertIn("S.pilot",scripts["OrbitSim"])
+        self.assertIn('op=="pilot"',scripts["Expedition"])
         self.assertIn("S.air(b,r)",scripts["OrbitSim"])
         self.assertIn('p.real and op=="fast"',scripts["Expedition"])
         self.assertIn("p.d.journey.elapsed",scripts["Expedition"])

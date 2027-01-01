@@ -136,7 +136,9 @@ function Space.new(parent,state,view)
     local cross=route and start.gal~=b.gal
     local deep=route and state.duration>=600
     local sky=F.new(parent,b.seed+191)
-    local ship=M.ship(parent,C(),true)
+    local ship=M.ship(parent,C(),menu)
+    local unit=menu and 1 or .065
+    if not menu then ship:ScaleTo(unit) end
     local body=b.kind~="hole" and planet(parent,b,not route) or nil
     local depart=route and not launch and start.kind~="hole" and planet(parent,start) or nil
     local enemy=nil
@@ -211,12 +213,12 @@ function Space.new(parent,state,view)
         sx=sx+(dx-sx)*blend sy=sy+(dy-sy)*blend
         local power=f and (route and (f.boost>0 and .88 or .11) or f.power) or 0
         local viewRot=R(0,view.yaw,0)*R(view.pitch,0,0)
-        local shake=f and (.018*power+.081*f.plasma+.032*speed) or 0
+        local shake=f and (.018*power+.081*f.plasma+.032*speed)*.22 or 0
         local base=center
         if route then base=center*C(sx*11,-sy*5.3,0) end
         local look=base*viewRot
         if route then look=look*R(.07,0,0) end
-        local eye=menu and center or look*C(0,view.cockpit and 0 or view.zoom*.23,view.cockpit and 0 or view.zoom)
+        local eye=menu and center or look*C(0,view.cockpit and 0 or view.zoom*unit*.21,view.cockpit and 0 or view.zoom*unit)
         eye=eye*C(shake*sin(53*t),shake*cos(62*t),0)*R(0,0,-sx*.05)
         cam.CameraType=Enum.CameraType.Scriptable
         cam.CFrame=eye cam.FieldOfView=menu and 57 or 68+speed*13+power*4
@@ -246,8 +248,8 @@ function Space.new(parent,state,view)
             end
             for i,p in ipairs(flames) do
                 local a=i*2.39996
-                local radius=6+2*sin(t*19+i)
-                p.CFrame=look*C(cos(a)*radius,sin(a)*radius,3+((t*88+i*3)%20))*R(.16*sin(a),.16*cos(a),0)
+                local radius=2.9+sin(t*19+i)
+                p.CFrame=look*C(cos(a)*radius,sin(a)*radius,-14+((t*61+i*3)%18))*R(.16*sin(a),.16*cos(a),0)
                 p.Transparency=1-math.max(f.plasma,f.assist=="land" and math.max(0,1-(f.r-1)*3)*.32 or 0)*(.48+.34*sin(t*32+i))
             end
             for i,q in ipairs(shock) do
@@ -280,8 +282,8 @@ function Space.new(parent,state,view)
             exhaust:PivotTo(outside and shipcf or hidden)
             for _,p in ipairs(nozzle) do
                 local length=1.3+power*(10+sin(t*46)) 
-                p[1].Size=V(.92,.92,length)
-                p[1].CFrame=(outside and shipcf or hidden)*C(2.16*p[2],.27,4.78+length*.5)
+                p[1].Size=V(.92,.92,length)*unit
+                p[1].CFrame=(outside and shipcf or hidden)*C(V(2.16*p[2],.27,4.78+length*.5)*unit)
             end
         end
         flash.CFrame=center*C(-113,47+math.sin(t*.2)*6,-138)

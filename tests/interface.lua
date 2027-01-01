@@ -161,6 +161,7 @@ end
 scene("orbit","earth")
 click("Cabine") draw() click("Externa") draw()
 click("Mirar") draw() click("Livre") draw()
+click("Piloto") assert(actions[#actions][1]=="pilot")
 click("Frear") assert(actions[#actions][1]=="brake")
 click("Estabilizar") assert(actions[#actions][1]=="hold")
 packet.f.assist="land" packet.f.plasma=.45 packet.f.r=1.04 packet.f.pz=1.04

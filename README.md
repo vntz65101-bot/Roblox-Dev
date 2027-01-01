@@ -14,6 +14,12 @@ Uma expedição original para Roblox. Você ouve uma gravação de amanhã com a
 8. **Cabine** muda a visão. Espere 5 s sem tocar para ocultar os instrumentos durante o voo tranquilo. Toque para reexibir. Há períodos longos de silêncio entre as entradas da trilha.
 9. **Diário** permite marcar recursos, caixas-pretas e o local de pouso. **•••** abre o guia e a volta ao menu. Ao entrar novamente, o perfil recupera a rota em andamento no último salvamento ou o último pouso. A trajetória local em órbita não é salva.
 
+## Piloto automático ÍRIS
+
+Em órbita, abra o Atlas, escolha o destino e toque em **ÍRIS / Piloto automático**. Você também pode tocar em **Piloto** durante a viagem. ÍRIS centraliza a trajetória, passa pelos anéis e prepara a chegada. Em destinos com solo ela pousa. Nos demais, busca uma órbita de observação. A decolagem termina em órbita para você escolher a rota. Coletas, batalhas e decisões continuam manuais. Mover o manche ou tocar novamente em Piloto interrompe a assistência. Uma trajetória rápida demais perto do horizonte pode impedir a recuperação.
+
+Na câmera externa, afaste a vista com uma pinça até a nave virar um ponto. A escala visual da nave é independente dos raios físicos. O jogo preserva a direção do movimento mesmo quando você olha para trás.
+
 ## Duração das rotas
 
 A decolagem leva 75 s. O cruzeiro do Atlas usa tempos fictícios, com deslocamento lateral pilotável e navegação assistida entre setores.

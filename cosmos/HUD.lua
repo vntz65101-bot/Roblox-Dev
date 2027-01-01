@@ -158,7 +158,7 @@ function HUD.new(pg,send,music)
     stroke(inner,soft,.73)
     local stick=frame(pilot,38,38,48,48,ice,.29,24)
     stroke(stick,ice,.16)
-    local view={yaw=0,pitch=0,zoom=23,cockpit=false}
+    local view={yaw=0,pitch=0,zoom=56,cockpit=false}
     self.view=view
     local lastTouch=0
     local function wake()
@@ -177,6 +177,7 @@ function HUD.new(pg,send,music)
     local center=anchor(btn(play,0,0,80,36,"Mirar",function()
         view.track=not view.track
     end,deck,13),1,0,-94,116)
+    local auto=anchor(btn(play,0,0,92,36,"Piloto",function() send("pilot") end,deck,13),1,0,-182,116)
     local brake=anchor(btn(play,0,0,89,40,"Frear",function() send("brake") end,deck,13),1,1,-19,-78)
     local function move(p)
         local dx=(p.X-pilot.AbsolutePosition.X-pilot.AbsoluteSize.X*.5)/(45*sc.Scale)
@@ -208,14 +209,14 @@ function HUD.new(pg,send,music)
             move(p)
         elseif look and pinch and (o==look or o==pinch) then
             local n=(look.Position-pinch.Position).Magnitude
-            view.zoom=math.clamp(view.zoom+(span-n)*.086,13,54)
+            view.zoom=math.clamp(view.zoom*math.exp((span-n)*.012/sc.Scale),21,1760)
             span=n lastX=look.Position.X lastY=look.Position.Y
         elseif look and (o==look or o.UserInputType==Enum.UserInputType.MouseMovement) then
             local k=.006/sc.Scale
             view.yaw=(view.yaw-(p.X-lastX)*k+math.pi)%(2*math.pi)-math.pi
             view.pitch=math.clamp(view.pitch-(p.Y-lastY)*k,-1.56,1.56)
             lastX=p.X lastY=p.Y view.track=false
-        elseif o.UserInputType==Enum.UserInputType.MouseWheel then view.zoom=math.clamp(view.zoom-p.Z*3,13,54) end
+        elseif o.UserInputType==Enum.UserInputType.MouseWheel then view.zoom=math.clamp(view.zoom*math.exp(-p.Z*.21),21,1760) end
     end)
     UIS.InputEnded:Connect(function(o)
         if o==joy then joy=nil jx=0 jy=0 stick.Position=U(38,38) end
@@ -329,6 +330,11 @@ function HUD.new(pg,send,music)
         else
             para(not d.craft.ship and "Monte a Íbis no menu Base." or s.mode~="orbit" and "Decole antes de traçar uma rota." or
                 world.gal==2 and "Registre Sagittarius A* para liberar a travessia." or "Complete Pelágia e o pulsar Coroa para abrir a rota.",42,amber)
+        end
+        if s.mode=="orbit" and id~=s.body and (s.lab or Q.canFly(d,world)) then
+            row("ÍRIS   /   Piloto automático",world.land and "Conduzir a viagem e pousar." or "Conduzir a viagem e ajustar a órbita.",function()
+                send("go",id,true) close()
+            end,ice)
         end
         row("‹    Voltar",nil,returnTo or function() atlas() end)
     end
@@ -542,11 +548,12 @@ function HUD.new(pg,send,music)
         sound.Text=hasSound and "Som  •  on" or "Som  •  off"
         pilot.Visible=mode=="orbit" or mode=="route"
         stabilizer.Visible=mode=="orbit"
+        auto.Visible=pilot.Visible
         brake.Visible=mode=="orbit"
         cockpit.Visible=pilot.Visible center.Visible=mode=="orbit"
         if changed then
-            lastTouch=os.clock() release() flight=nil view.yaw=0 view.pitch=0 view.track=false
-            if mode=="orbit" then self.note("Arraste para olhar  •  manche para impulsionar",3.4) end
+            lastTouch=os.clock() release() self.wasAuto=false flight=nil view.yaw=0 view.pitch=0 view.track=false
+            if mode=="orbit" then self.note("Arraste para olhar  •  pinça para afastar  •  Piloto para ÍRIS",3.4) end
         end
         fire.Visible=mode=="ground" dash.Visible=mode=="ground"
         if previous and not previous.lab and s.lab and mode~="loading" then admin() end
@@ -636,6 +643,12 @@ function HUD.new(pg,send,music)
         local tk=packet
         local f=tk.f
         flight=f
+        if f then
+            auto.Text=f.auto and "ÍRIS   •   ON" or "Piloto"
+            style(auto,f.auto and ice or deck)
+            if f.auto and not self.wasAuto and s.mode=="orbit" then view.track=true end
+            self.wasAuto=f.auto
+        end
         center.Text=view.track and "Livre" or "Mirar"
         cockpit.Text=view.cockpit and "Externa" or "Cabine"
         local dashReady=tk.dash<=0
@@ -660,7 +673,8 @@ function HUD.new(pg,send,music)
         elseif f then
             point=nil target=nil take.Visible=true flightInfo.Visible=true
             HUDbar.Visible=s.mode=="orbit" and (not b.land or f.assist~=nil)
-            if portrait then cockpit.Position=D(1,-12,0,202) center.Position=D(1,-94,0,202) end
+            local y=portrait and 202 or 116
+            cockpit.Position=D(1,-12,0,y) center.Position=D(1,-94,0,y) auto.Position=D(1,-182,0,y)
             reserve(f.air/100)
             vitals.Text=fmt("ESC  %d    MOTOR  %d%%",math.ceil(tk.hp),math.floor(f.air))
             fire.Visible=f.raiders~=nil dash.Visible=fire.Visible

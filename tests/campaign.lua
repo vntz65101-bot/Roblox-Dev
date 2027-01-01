@@ -80,6 +80,12 @@ f.vx=0 f.vy=0 f.vz=0 f.assist=nil
 local alive=true
 for i=1,90 do alive=S.step(hole,f,.1) if not alive then break end end
 assert(not alive and not S.hold(hole,f))
+for _,id_ in ipairs({"jove","sun","sgr","pulse"}) do
+    local body=A.bodies[id_] local nav=S.new(body)
+    assert(S.pilot(body,nav))
+    for n=1,940 do assert(S.step(body,nav,.032)) end
+    assert(math.abs(nav.r-nav.target)<.001)
+end
 local earth=A.bodies.earth
 local fly=S.new(earth)
 fly.yaw=0 fly.pitch=.52 fly.ty=-1
@@ -156,6 +162,12 @@ op("admin","open") assert(p.state.lab and p.state.mode=="ground" and p.state.god
 op("admin","kit") assert(p.state.d.craft.ship)
 op("admin","diff") assert(p.state.d.diff==3)
 op("admin","fly","sgr") assert(p.state.body=="sgr" and p.state.mode=="orbit")
+op("pilot") step(1) assert(p.tick.f.auto)
+op("steer",.4,0) step(1) assert(not p.tick.f.auto)
+op("go","luna",true) step(5) assert(p.tick.f.auto)
+op("fast") op("fast") step(380)
+assert(p.state.mode=="orbit" and p.tick.f.assist=="land")
+step(580) assert(p.state.mode=="ground" and p.state.body=="luna")
 op("admin","boss") assert(p.state.body=="citadel" and p.state.mode=="ground")
 op("admin","close") assert(p.state.body=="earth" and not p.state.lab and not p.state.d.craft.ship)
 op("menu") assert(p.state.mode=="menu" and ds.p_11.profile.diff==2)

@@ -25,6 +25,14 @@ function S.hold(b,f)
     f.assist="orbit" f.tx=0 f.ty=0
     return true
 end
+function S.pilot(b,f)
+    if b.kind=="hole" and f.r<3 then return false end
+    f.tx=0 f.ty=0
+    f.auto=true
+    f.target=({hole=4.1,gas=2.05,star=2.76})[b.kind] or 3.7
+    f.assist=b.land and "land" or "guide"
+    return true
+end
 function S.air(b,r)
     if b.kind=="lunar" or b.id=="eu" or b.id=="plu" or not b.land and b.kind~="gas" then return 0 end
     return math.exp(-max(0,r-1)/.028)
@@ -49,8 +57,8 @@ function S.step(b,f,dt)
             local down=min(.24,sqrt(max(0,r-1)*.33),.018+(r-1)*1.17)
             ax,ay,az=x*k-(u+down*x)*5,y*k-(v+down*y)*5,z*k-(w+down*z)*5
             thrust=max(2.4,mu(b)+1.3)
-        elseif f.assist=="orbit" then
-            if hole and r<3 then f.assist=nil end
+        elseif f.assist=="orbit" or f.assist=="guide" then
+            if hole and r<3 then f.assist=nil f.auto=nil end
             local a,c,e=u-radial*x,v-radial*y,w-radial*z
             if norm(a,c,e)<.0001 then
                 a,c,e=z,0,-x
@@ -59,7 +67,10 @@ function S.step(b,f,dt)
             local factor=sqrt(k*r)/norm(a,c,e)
             ax,ay,az=(a*factor-u)*8,(c*factor-v)*8,(e*factor-w)*8
             thrust=2.8
-            if norm(ax,ay,az)<.001 then f.assist=nil end
+            if f.assist=="guide" then
+                local correction=math.clamp((f.target-r)*.68,-.18,.18)*8
+                ax=ax+x*correction ay=ay+y*correction az=az+z*correction
+            elseif norm(ax,ay,az)<.001 then f.assist=nil end
         elseif f.assist=="brake" then
             ax,ay,az=-u*6,-v*6,-w*6
             thrust=1.6
