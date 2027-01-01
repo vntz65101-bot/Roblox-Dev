@@ -34,7 +34,10 @@ local function block(parent,cf,size,col,m,shape,alpha)
 end
 M.box=block
 local function ball(p,cf,d,col,m,alpha)
-    return block(p,cf,type(d)=="number" and V(d,d,d) or d,col,m,Enum.PartType.Ball,alpha)
+    if type(d)=="number" then return block(p,cf,V(d,d,d),col,m,Enum.PartType.Ball,alpha) end
+    local part=block(p,cf,d,col,m,nil,alpha)
+    M.new("SpecialMesh",part,{MeshType=Enum.MeshType.Sphere})
+    return part
 end
 M.ball=ball
 local function disc(p,cf,r,h,col,m,alpha)

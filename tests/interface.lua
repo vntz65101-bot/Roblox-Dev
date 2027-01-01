@@ -3,7 +3,7 @@ math.noise=function() return .2 end
 math.clamp=function(x,a,b) assert(b>=a) return math.max(a,math.min(x,b)) end
 table.clear=function(t) for k in pairs(t) do t[k]=nil end end
 local mathbox={}
-local mt={__index=mathbox}
+local mt={__index=function(o,k) if k=="Position" then return o end return mathbox[k] end}
 local function v(x,y,z)
     if type(x)=="table" then return x end
     x,y,z=x or 0,y or 0,z or 0
@@ -27,6 +27,7 @@ local buttons,instances={},{}
 local actions={}
 local obj={}
 function obj:GetPropertyChangedSignal() return sig() end
+function obj:ScaleTo(n) assert(n>0) end
 function obj:PivotTo(dest) assert(dest) end
 function obj:Emit(n) assert(n) end
 function obj:Destroy() self.Parent=nil end
@@ -47,7 +48,7 @@ function obj:FindFirstChild(k) return self[k] end
 function obj:FindFirstChildOfClass(k) return self[k] end
 function obj:WorldToViewportPoint(vv) return v(510,220,54) end
 local function inst(k)
-    local self=setmetatable({ClassName=k},{__index=obj})
+    local self=setmetatable({ClassName=k,PlaybackSpeed=1},{__index=obj})
     if k=="TextButton" then
         self.Activated=sig() self.InputBegan=sig() self.MouseLeave=sig()
         table.insert(buttons,self)
@@ -77,7 +78,7 @@ local net=inst("Channel")
 game:GetService("ReplicatedStorage").Channel=net
 net.OnClientEvent=sig()
 local ui=game:GetService("UserInputService")
-ui.InputBegan=sig() ui.InputEnded=sig() ui.WindowFocusReleased=sig()
+ui.InputChanged=sig() ui.InputBegan=sig() ui.InputEnded=sig() ui.WindowFocusReleased=sig()
 local run=game:GetService("RunService") run.RenderStepped=sig()
 local enum=setmetatable({RenderPriority={Camera={Value=1}}},{__index=function() return any end})
 Vector2={new=v} Vector3={new=v,zero=v(),xAxis=v(1),zAxis=v(0,0,1)}
@@ -157,5 +158,12 @@ for _,id in ipairs({"earth","mars","jove","sgr","sat","pulse","death","MW-5","MW
     if id=="MW-7" then packet.f.raiders=2 event("laser",0) end
     for i=1,25 do packet.f.t=i*.8 packet.f.r=6-i*.175 draw() end
 end
+scene("orbit","earth")
+click("Cabine") draw() click("Externa") draw()
+click("Mirar") draw() click("Livre") draw()
+click("Frear") assert(actions[#actions][1]=="brake")
+click("Estabilizar") assert(actions[#actions][1]=="hold")
+packet.f.assist="land" packet.f.plasma=.45 packet.f.r=1.04 packet.f.pz=1.04
+draw()
 scene("menu","earth") click("CONTINUAR",true)
 print("Client event and UI smoke OK",#actions,"requests",version,"scenes",#buttons,"buttons instantiated")

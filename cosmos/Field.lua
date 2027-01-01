@@ -103,31 +103,31 @@ local function poolFor(parent)
     return frame,warm
 end
 
-local function nightSky(parent,rand)
+local function nightSky(parent,rand,face)
     local screen=part(parent,"DeepSky")
-    screen.Size=V(1800,792,.06)
+    screen.Size=V(1820,1820,.06)
     local gui=new("SurfaceGui",screen,{Face=Enum.NormalId.Back,LightInfluence=0,
         SizingMode=Enum.SurfaceGuiSizingMode.FixedSize,CanvasSize=Vector2.new(3100,1400),
         Brightness=1,Enabled=false,AlwaysOnTop=false})
-    local sky=new("Frame",gui,{BorderSizePixel=0,Size=UDim2.fromScale(1,1),BackgroundColor3=rgb(1,1,8)})
+    local sky=new("Frame",gui,{BorderSizePixel=0,Size=UDim2.fromScale(1,1),BackgroundColor3=rgb(0,1,4)})
     local function cloud(x,y,d,c,transparency)
         new("ImageLabel",sky,{AnchorPoint=Vector2.new(.5,.5),BackgroundTransparency=1,
             Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(d*(.55+rand()*.63),d),
             Image=SMOKE,Rotation=rand()*360,ImageColor3=c,ImageTransparency=transparency})
     end
     local tones={rgb(25,14,106),rgb(8,29,184),rgb(25,81,244),rgb(73,42,181),rgb(48,153,255)}
-    for i=1,164 do
+    for i=1,(face==1 and 127 or 34) do
         local a=(rand()-.5)*2450
         local y=706-.43*a+107*sin(a*.005+1.2)+(rand()+rand()-1)*215
         local d=i<=52 and 200+rand()*417 or 54+rand()*203
         local color=tones[i<=52 and i%2+1 or i%5+1]
         if i%7==0 then color=rgb(0,2,16) end
-        cloud(1550+a,y,d,color,.09+.35*rand())
+        cloud(1550+a,y,d,color,.69+.27*rand())
     end
-    for i=1,570 do
-        local w=2.1+rand()^4*3.28
+    for i=1,(face==1 and 512 or 209) do
+        local w=1.19+rand()^6*2.8
         local x,y=rand()*3100,rand()*1400
-        if w>4.8 then cloud(x,y,28,rgb(109,83,255),.28) end
+        if w>3.8 then cloud(x,y,28,rgb(109,83,255),.28) end
         new("Frame",sky,{BorderSizePixel=0,Position=UDim2.fromOffset(x,y),
             Size=UDim2.fromOffset(w,w),BackgroundColor3=i%3==0 and rgb(114,165,255) or rgb(238,223,255),
             BackgroundTransparency=.045+rand()*.52})
@@ -136,7 +136,7 @@ local function nightSky(parent,rand)
         local on=s.night>.71
         screen.Transparency=1-s.night
         if s.night>.001 then
-            screen.CFrame=cam*CF(4*sin(s.time*.6),4*cos(s.time*.4),-focal*5.6)*angles(0,0,.085*sin(s.time*.05))
+            screen.CFrame=CF(cam.Position)*angles(face==5 and pi/2 or face==6 and -pi/2 or 0,face<=4 and (face-1)*pi/2 or 0,0)*CF(0,0,-905)
         end
         if gui.Enabled~=on then gui.Enabled=on end
         if on then
@@ -196,19 +196,21 @@ end
 -- Its apparent radius follows the orbit. There is no trigger to create one.
 local F={}
 function F.new(parent,seed)
-    local sky=nightSky(parent,Orbit.stream(seed))
+    local sky={}
+    for i=1,6 do sky[i]=nightSky(parent,Orbit.stream(seed+i*99),i) end
     local field,render,bank,core,nova
     local dust
-    return function(cam,focal,time,b,f,gal)
+    return function(cam,focal,time,b,f,gal,aim)
         local hole=b and b.kind=="hole"
         local burst=b and b.kind=="nova"
         local t=f and f.t or 0
         local cycle=(t%9)/9
         local s=Orbit.at(12)
-        s.time=time s.cx=0 s.cy=5 s.night=1 s.glow=0
+        s.time=time s.cx=0 s.cy=0 s.night=1 s.glow=0
         s.tunnel=hole and math.clamp((2.2-f.r)*.67,0,.83) or 0
         s.blast=burst and ease(.46,.64,cycle)*(1-ease(.69,.94,cycle)) or 0
-        sky(s,cam,focal)
+        for _,face in ipairs(sky) do face(s,cam,focal) end
+        cam=aim or cam
         if gal then
             if not dust then dust=Dust.new(parent,Orbit.stream(seed+134)) end
             local phase=Orbit.at(5)
@@ -229,7 +231,7 @@ function F.new(parent,seed)
         local center=cam*CF(0,0,-focal)
         field.CFrame=center
         s.fold=1 s.birth=0 s.disk=hole and 1 or 0
-        s.radius=hole and math.clamp(focal/f.r,4,53) or 0
+        s.radius=hole and math.clamp(focal*1.31/math.sqrt(math.max(.03,f.r*f.r-1)),1,84) or 0
         s.theta=-.17+.15*sin(f.theta)
         if hole then
             core.Size=V(.17,2*s.radius,2*s.radius)

@@ -61,7 +61,7 @@ for i,g in ipairs(A.galaxies) do
             elseif b.kind=="hole" then counts.hole=counts.hole+1 end
             local f=S.new(b) local r=f.r
             for tick=1,50 do assert(S.step(b,f,.1)) end
-            assert(math.abs(f.r-r)<1e-6,"circular orbit "..id_)
+            assert(math.abs(f.r-r)<1e-5,"circular orbit "..id_)
         end
     end
 end
@@ -76,11 +76,34 @@ assert(Q.window(hole,f))
 assert(S.hold(hole,f))
 f.ty=0
 assert(S.step(hole,f,.5) and f.clock<1)
-f.h=0
+f.vx=0 f.vy=0 f.vz=0 f.assist=nil
 local alive=true
 for i=1,90 do alive=S.step(hole,f,.1) if not alive then break end end
 assert(not alive and not S.hold(hole,f))
-print("Orbits and horizon OK")
+local earth=A.bodies.earth
+local fly=S.new(earth)
+fly.yaw=0 fly.pitch=.52 fly.ty=-1
+for _=1,40 do S.step(earth,fly,.1) end
+fly.ty=0
+local vmax=fly.speed
+for _=1,120 do S.step(earth,fly,.1) end
+assert(fly.r>30 and fly.py<0 and fly.speed>vmax*.91 and fly.vr>0)
+assert(S.air(earth,1.04)>S.air(earth,1.15) and S.air(A.bodies.luna,1.01)==0)
+for _,id_ in ipairs(A.ids) do
+    local b=A.bodies[id_]
+    if b.land then
+        local path=S.new(b)
+        path.assist="land"
+        local landed=false
+        for n=1,460 do
+            local ok,result=S.step(b,path,.1)
+            assert(ok,b.name.." descent")
+            if result=="land" then landed=true break end
+        end
+        assert(landed,b.name)
+    end
+end
+print("Orbits, escape, 3D thrust, drag, all assisted landings and horizon OK")
 loadUnit("Expedition.server")
 local function player(id_)
     local hum={MoveDirection=V.zero}
@@ -148,28 +171,35 @@ op("build",2) chapter(5)
 use("arena") battle() chapter(6)
 op("build",3) chapter(7)
 local function launch()
-    use("landing") assert(p.state.mode=="route") step(74) assert(p.state.mode=="orbit")
+    use("landing") assert(p.state.mode=="route") op("fast") step(1) assert(p.tick.f.boost==0) step(750) assert(p.state.mode=="orbit")
 end
 local function go(id_,land)
     op("go",id_) assert(p.state.mode=="route",id_)
-    step(285) assert(p.state.mode=="orbit" and p.state.body==id_)
-    if land then op("use") assert(p.state.mode=="ground") end
+    local elapsed=0
+    if id_=="oasis" then
+        step(1330)
+        op("menu") assert(p.state.d.journey.elapsed>132)
+        op("begin",1) assert(p.state.mode=="route" and p.state.d.journey.to==id_)
+        elapsed=1330
+    end
+    step(10*p.state.duration+1-elapsed) assert(p.state.mode=="orbit" and p.state.body==id_)
+    if land then op("use") step(580) assert(p.state.mode=="ground") end
 end
 local function scan(n,steps)
     for i=1,steps do op("steer",0,1) step(1) end
-    op("steer",0,0) op("hold")
-    for i=1,n do op("use") step(18) end
+    op("steer",0,0) op("hold") step(54) assert(Q.window(A.bodies[p.state.body],p.tick.f))
+    for i=1,n do op("use") step(55) end
 end
 launch() go("luna",true)
 use("beta") use("alpha") use("gamma") chapter(8)
 launch() go("mars",true) use("arena") battle() chapter(9)
-launch() go("jove") scan(3,20) chapter(10)
-go("sgr") scan(3,20) chapter(11)
+launch() go("jove") scan(3,53) chapter(10)
+go("sgr") scan(3,53) chapter(11)
 go("oasis",true) use("relay") op("solve",p.cipher) use("vault") chapter(12)
 launch() go("pulse")
-for i=1,150 do step(1) if Q.window(A.bodies.pulse,p.tick.f) then op("use") end end
+for i=1,460 do step(1) if Q.window(A.bodies.pulse,p.tick.f) then op("use") end end
 chapter(13) go("death")
-for i=1,89 do step(1) if Q.window(A.bodies.death,p.tick.f) then op("use") end end
+for i=1,290 do step(1) if Q.window(A.bodies.death,p.tick.f) then op("use") end end
 chapter(14) go("citadel",true) use("vault") op("solve",p.cipher)
 use("arena") battle() chapter(15)
 launch() go("earth",true) use("radio") op("end",3) chapter(15) op("end",1) chapter(16)

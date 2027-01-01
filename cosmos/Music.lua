@@ -3,9 +3,10 @@ local hub=game:GetService("SoundService")
 local Content=game:GetService("ContentProvider")
 local Debris=game:GetService("Debris")
 local music={}
-local ids={sky=9046499987,home=9042293789,dark=1845011742,fight=1835322993,birds=9116970949,
+local ids={sky=9040040177,home=9046477352,dark=9040021529,fight=9045936046,birds=9116970949,
+    engine=9119414091,cabin=9119409838,rumble=9112795583,entry=9118747525,
     laser=9118792735,boost=9114270776,warp=9113081793,blast=9120769331,rupture=9119783907}
-local levels={sky=.28,home=.24,dark=.25,fight=.31,birds=.19}
+local levels={sky=.21,home=.13,dark=.16,fight=.24,birds=.14,engine=0,cabin=0,rumble=0,entry=0}
 local collection=Instance.new("SoundGroup")
 collection.Name="Íbis" collection.Volume=.82 collection.Parent=hub
 local loops,list,clips={},{},{}
@@ -22,12 +23,36 @@ function music.mute() muted=not muted collection.Volume=muted and 0 or .82 retur
 function music.choose(track,ambient)
     chosen=track trees=ambient
 end
-function music.step(dt)
+local lastBurst=-1
+function music.step(dt,f,inside,body,route)
+    local power=route and .105 or f and f.power or 0
+    if f and f.boost>0 then power=.9 end
+    local gravity=f and body.kind=="hole" and math.clamp((6-f.r)/4,0,1) or 0
+    local shock=f and not route and body.kind=="nova" and math.floor((f.t+3.75)/9) or -1
+    if shock>=1 and lastBurst~=shock then music.play("rupture",.31,.65) end
+    lastBurst=shock
+    local air=f and f.plasma or 0
+    local function adjust(k,target)
+        local sound=loops[k]
+        sound.PlaybackSpeed=sound.PlaybackSpeed+(target-sound.PlaybackSpeed)*math.min(1,dt*3)
+    end
+    adjust("engine",.76+.44*power)
+    adjust("rumble",.87-.29*gravity)
+    local interior=f and (inside and .087 or .031) or 0
     for key,snd in pairs(loops) do
         local goal=(key==chosen or key=="birds" and trees) and levels[key] or 0
-        if goal>0 and not snd.Playing and snd.IsLoaded then snd:Play() end
-        snd.Volume=snd.Volume+(goal-snd.Volume)*math.min(1,dt*2.1)
-        if goal==0 and snd.Volume<.004 and snd.Playing then snd:Stop() end
+        if key=="engine" then goal=power*(inside and .21 or .32)
+        elseif key=="entry" then goal=air*.36
+        elseif key=="rumble" then goal=.27*gravity+.15*air
+        elseif key=="cabin" then goal=interior
+        elseif f and (key=="sky" or key=="dark") then
+            goal=goal*math.clamp((19-f.t%106)/7,0,1)
+        end
+        if goal>0 and not snd.Playing and snd.IsLoaded then if snd.IsPaused then snd:Resume() else snd:Play() end end
+        snd.Volume=snd.Volume+(goal-snd.Volume)*math.min(1,dt*(levels[key]==0 and 4 or .85))
+        if goal==0 and snd.Volume<.004 and snd.Playing then
+            if levels[key]>0 then snd:Pause() else snd:Stop() end
+        end
     end
 end
 function music.play(key,vol,pitch)

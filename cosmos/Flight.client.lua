@@ -13,6 +13,7 @@ end
 stage("Preparando a nave","RECEBENDO O ATLAS")
 local function get(n) return require(Store:WaitForChild(n)) end
 local A,M=get("Atlas"),get("Art")
+local Sim=get("OrbitSim")
 local Land,Cosmos=get("Land"),get("Cosmos")
 local HUD,music=get("HUD"),get("Music")
 local net=Store:WaitForChild("Channel")
@@ -45,15 +46,16 @@ local function lighting(b,ground)
         clouds.Color=c(bio[3]):Lerp(c(0xffffff),.61)
         air.Haze=earth and 1.48 or 2
     end
-    Light.ClockTime=earth and 16.42 or sky and 15.25 or .35
-    Light.Brightness=ground and 2.15 or 1.42
-    Light.Ambient=c(ground and 0x666078 or 0x595a82)
-    Light.OutdoorAmbient=c(ground and 0x919eb9 or 0x62638b)
+    Light.ClockTime=earth and 16.42 or sky and 15.25 or 17.1
+    Light.Brightness=ground and 2.15 or 2.5
+    Light.Ambient=c(ground and 0x666078 or 0x282838)
+    Light.OutdoorAmbient=c(ground and 0x919eb9 or 0x303045)
     Light.FogStart=ground and 490 or 1500
     Light.FogEnd=ground and 2020 or 4000
     Light.FogColor=c(sky and bio[2] or 0x030510)
     Light.ExposureCompensation=ground and .11 or -.08
     grade.TintColor=c(ground and 0xfff5ef or 0xf2f7ff)
+    grade.Brightness=0
     grade.Contrast=ground and .07 or .1
     bloom.Intensity=ground and .34 or .44
     if ground then
@@ -121,13 +123,13 @@ local function update(state)
             nextUpdate=0
         else
             lighting(b,false)
-            space=Cosmos.new(folder,s)
+            space=Cosmos.new(folder,s,ui.view)
             if s.mode=="menu" then space(workspace.CurrentCamera,os.clock(),1/60,nil)
             elseif s.mode=="route" then
-                if s.duration==7 then music.play("blast",.41,.77) else music.play("warp",.38,.94) end
+                if s.from==s.body then music.play("blast",.29,.74) else music.play("warp",.24,.81) end
                 pulse(0xacfaff,.22,.88)
             elseif s.mode=="orbit" and prev and prev.mode=="route" then
-                music.play("boost",.33,.74) pulse(0xafdeff,.21)
+                pulse(0xafdeff,.21)
             end
         end
         pickTrack()
@@ -194,14 +196,19 @@ net.OnClientEvent:Connect(function(...)
 end)
 Run:BindToRenderStep("Ibis",Enum.RenderPriority.Camera.Value+1,function(dt)
     local cam,t=workspace.CurrentCamera,os.clock()
-    ui.input(t) music.step(dt)
+    ui.input(t) music.step(dt,packet and packet.f,ui.view.cockpit,s and A.bodies[s.body],s and s.mode=="route")
     if not cam or not s then return end
     if space then
         local f=packet and packet.f
         -- Extrapolate short gaps between authoritative packets for the moving star field.
         if f then
-            local delta=math.clamp(t-lastTime,0,.135)*(1+(f.boost or 0)*1.65)
+            local delta=math.clamp(t-lastTime,0,.135)*(s.mode=="orbit" and Sim.rate or math.max(1,f.boost or 0))
             local stamp=f.t
+            local g=f.plasma
+            local nova=s.mode=="orbit" and A.bodies[s.body].kind=="nova" and math.exp(-((stamp%9-5.4)/.57)^2) or 0
+            grade.TintColor=c(0xf2f7ff):Lerp(c(0xff9854),g*.72)
+            grade.Brightness=g*.09+nova*.23
+            bloom.Intensity=.31+g*.48+nova*.91
             f.t=stamp+delta space(cam,t,dt,f) f.t=stamp
         elseif s.mode=="menu" then space(cam,t,dt,nil) end
     end

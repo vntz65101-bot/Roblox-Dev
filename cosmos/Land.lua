@@ -96,7 +96,8 @@ end
 local function vista(g,b,origin)
     local rng=A.rand(b.seed)
     local c=A.biomes[b.kind][3]
-    local horizon=origin*C(-173,306,-1030)*R(1.42,.11,.39)
+    local horizon=origin*C(-173,306,-1030)*R(1.42,b.id=="earth" and .11 or rng()*.67,.39)
+    if b.id=="earth" or b.kind=="glass" then
     -- Broken transit megastructure marking the direction of the first expedition.
     ring(g,horizon,428,27,ink,metal,57,0,5.77)
     ring(g,horizon,411,4,c,neon,63,0,5.77)
@@ -105,6 +106,16 @@ local function vista(g,b,origin)
         local a=horizon*R(0,i*.18,0)*C(0,0,-432)
         box(g,a,V(17,42,66),0x415360,metal)
         box(g,a*C(0,-24,0),V(8,4,43),c,neon)
+    end
+    else
+        for j=1,18 do
+            local ridge=origin*R(0,j*2.39,0)*C(0,160,-882-rng()*370)
+            local h=270+rng()*560
+            box(g,ridge*R(-.1,rng()*3,.12),V(188,h,185),b.color,rock,"w")
+            if b.kind=="ash" then
+                box(g,ridge*C(0,h*.42,0),V(34,14,54),0xff6728,neon)
+            end
+        end
     end
     for i=1,54 do
         local a=origin*R(0,2*pi*i/54,0)*C(0,0,-1120-rng()*370)
@@ -116,9 +127,9 @@ local function vista(g,b,origin)
     end
     local color=b.id=="luna" and 0x4679aa or b.id=="earth" and 0xe2dbbd or b.color
     local moon=origin*C(707,463,-1210)
-    local d=b.id=="earth" and 56 or 395
+    local d=b.id=="earth" and 56 or b.id=="luna" and 580 or 395
     ball(g,moon,d,color,Enum.Material.SmoothPlastic)
-    if b.id~="earth" then
+    if b.id~="earth" and b.id~="luna" and b.seed%3==0 then
         ring(g,moon*R(-.22,0,.28),d*.87,11,c,neon,65,.27)
         ring(g,moon*R(-.22,0,.28),d*.93,19,c,neon,69,.54)
     end
@@ -140,8 +151,8 @@ local function tile(parent,b,pts,origin,ix,iz)
                 disc(g,t*C(0,h*.4,0),scale*.85,h,0x584338,Enum.Material.Wood)
                 if biome=="earth" then
                     for k=1,3 do
-                        local w=(10-1.6*k)*scale
-                        ball(g,t*C(0,h*(.32+.24*k),0),V(w,h*.81,w),
+                        local w=(11-1.9*k)*scale
+                        ball(g,t*C(.27*sin(k),h*(.32+.24*k),0),V(w,h*.63,w),
                             ({0x163931,0x285747,0x477357})[k],Enum.Material.Grass)
                     end
                 else

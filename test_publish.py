@@ -47,6 +47,17 @@ class TestUpload(unittest.TestCase):
             if name=="Entrada":
                 self.assertIn("RemoveDefaultLoadingScreen",source)
 
+    def test_flight_controls(self):
+        level=ET.parse(PLACE.with_suffix(".rbxlx"))
+        scripts={item.findtext("./Properties/*[@name='Name']"):item.findtext("./Properties/*[@name='Source']") or ""
+                 for item in level.findall(".//Item")}
+        self.assertIn("UIS.InputChanged:Connect",scripts["HUD"])
+        self.assertIn("view.cockpit",scripts["Cosmos"])
+        self.assertIn("S.air(b,r)",scripts["OrbitSim"])
+        self.assertIn('p.real and op=="fast"',scripts["Expedition"])
+        self.assertIn("p.d.journey.elapsed",scripts["Expedition"])
+        self.assertNotIn("if f.r>16",scripts["OrbitSim"])
+
     def check_upload(self, mode):
         calls=[]
         def mock(key,path,method="GET",body=None,content_type=None):
