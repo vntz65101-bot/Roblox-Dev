@@ -19,6 +19,7 @@ jobs:
           persist-credentials: false
       - name: Gerar e validar mapa
         run: |
+          python3 install_rojo.py
           python3 build.py
           python3 -m unittest -v test_publish.py
       - name: Salvar versão não publicada
