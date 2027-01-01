@@ -64,29 +64,61 @@ task.spawn(function()
     end
 end)
 
--- A layered wind bed and two short accents. No downloaded music or sound packs.
+-- One clock for sound and light. Each voice is owned by the scene folder,
+-- so skip, respawn and replay also dispose of the echoes.
 local function audio(parent)
-    local function effect(id,speed)
-        return new("Sound",parent,{SoundId="rbxasset://sounds/"..id,PlaybackSpeed=speed,Volume=0})
+    local function voice(id,speed,low,mid,high)
+        local sound=new("Sound",parent,{SoundId="rbxasset://sounds/"..id,PlaybackSpeed=speed,Volume=0})
+        new("EqualizerSoundEffect",sound,{LowGain=low,MidGain=mid,HighGain=high})
+        return sound
     end
-    local wind=effect("action_falling.ogg",.46)
-    wind.Looped=true
-    local impact=effect("action_jump_land.mp3",.37)
-    local surge=effect("impact_water.mp3",.41)
-    new("ReverbSoundEffect",impact,{DecayTime=3,WetLevel=-3})
-    new("ReverbSoundEffect",surge,{DecayTime=4,WetLevel=-2})
-    wind:Play()
-    local hits={.22,2.17,7.54,13.87,15.03,16.17,17.22}
-    local id=1
+    local function bed(rate,low,mid,high)
+        local sound=voice("action_falling.ogg",rate,low,mid,high)
+        sound.Looped=true
+        sound:Play()
+        return sound
+    end
+    local drone=bed(.52,5,-5,-24)
+    local air=bed(1.12,-8,-3,-7)
+    local wave=bed(.79,7,-4,-19)
+    local tones={}
+    for i=1,4 do
+        local v=voice("electronicpingshort.wav",.33,0,-2,-10)
+        new("ReverbSoundEffect",v,{DecayTime=2.6,Density=.85,Diffusion=.96,WetLevel=-12,DryLevel=-5})
+        tones[i]=v
+    end
+    -- Semitone offsets relative to the first note. Sparse ascending harmonics
+    -- for the charge, a lower answer at the fold, two high glass accents.
+    local cues={{.42,0,.085},{1.26,7,.086},{2.18,12,.11},{3.8,15,.054},
+        {5.18,19,.049},{6.61,7,.063},{7.74,0,.073},{9.55,-5,.059},
+        {12.73,0,.051},{15.17,-12,.116},{16.09,24,.075},{16.28,19,.05},{17.32,12,.04}}
+    local k=1
     return function(s)
-        wind.Volume=math.clamp(.11*s.birth+.22*s.pull+.26*s.blast,0,.59)*s.night
-        wind.PlaybackSpeed=.45+s.fold*.28+s.pull*.32+s.tunnel*.86
-        if hits[id] and s.time>=hits[id] then
-            impact.Volume=(id==5 and .66 or .36)
-            impact.PlaybackSpeed=id==6 and 1.45 or .36
-            impact:Play()
-            if id==5 or id==3 then surge.Volume=.29 surge:Play() end
-            id=id+1
+        local t=s.time
+        local function window(a,b,c,d)
+            return ease(a,b,t)*(1-ease(c,d,t))
+        end
+        local charge=window(.03,1.26,1.35,2.51)
+        local pull=window(6.04,12.73,13.21,13.95)
+        local vacuum=window(13.32,14.32,14.4,14.87)
+        local blast=window(15.05,15.19,15.31,16.93)
+        local decay=ease(15.08,16.46,t)
+        drone.PlaybackSpeed=.58-.22*pull+.11*charge-.12*decay
+        drone.Volume=.17*charge+.1*window(1.3,2.37,11.97,13.91)+.22*pull
+        air.PlaybackSpeed=.79+.43*s.fold+.41*vacuum-.52*decay
+        air.Volume=.065*charge+.073*window(2.1,5.4,6.6,8.24)+.084*pull+.18*vacuum+
+            .104*blast+.048*window(16.89,17.27,17.42,18.32)
+        wave.PlaybackSpeed=1.07-.78*ease(15.06,15.74,t)
+        wave.Volume=.34*blast+.067*window(7.1,7.61,7.66,8.56)
+        while cues[k] and t>=cues[k][1] do
+            local cue=cues[k]
+            local note=tones[(k-1)%4+1]
+            if t-cue[1]<.13 and note.IsLoaded then
+                note.PlaybackSpeed=.34*2^(cue[2]/12)
+                note.Volume=cue[3]
+                note:Play()
+            end
+            k=k+1
         end
     end
 end
