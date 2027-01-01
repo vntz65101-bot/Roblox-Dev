@@ -1,1 +1,1 @@
-Solicitação 006: publicar LIMIAR com menu, abertura e ADM apenas no mesmo mapa de teste. Manter a audiência atual. Versão anterior preservada em arquivo/farmar-aura-r6.
+Solicitação 007: aplicar o novo voo, áudio, efeitos e piloto automático no mesmo mapa de teste. Preservar a audiência atual. Versão anterior em arquivo/limiar-r7.
