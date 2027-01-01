@@ -1,1 +1,1 @@
-Solicitação 005: trocar somente a trilha e os efeitos sonoros de FARMAR AURA no mesmo mapa de teste. Manter a audiência atual.
+Solicitação 006: publicar LIMIAR com menu, abertura e ADM apenas no mesmo mapa de teste. Manter a audiência atual. Versão anterior preservada em arquivo/farmar-aura-r6.
