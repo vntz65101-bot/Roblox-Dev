@@ -1,1 +1,1 @@
-Solicitação 001: validar integração salvando somente versão não publicada do lugar de teste.
+Solicitação 002: salvar a versão de teste serializada com Rojo, sem publicar.
