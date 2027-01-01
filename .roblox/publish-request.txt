@@ -1,1 +1,1 @@
-Solicitação 007: aplicar o novo voo, áudio, efeitos e piloto automático no mesmo mapa de teste. Preservar a audiência atual. Versão anterior em arquivo/limiar-r7.
+Solicitação 008: atualizar LIMIAR • Mar de fundo no mesmo mapa de teste 10786556639, sem alterar a audiência. Voo livre, reentrada sem botão, travessia do horizonte e cabine GPS. Versão anterior em arquivo/limiar-r8.
