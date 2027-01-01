@@ -1,0 +1,43 @@
+import json
+import unittest
+import xml.etree.ElementTree as ET
+from email import policy
+from email.parser import BytesParser
+from publish import PLACE, upload
+
+class TestUpload(unittest.TestCase):
+    def test_xml(self):
+        root = ET.parse(PLACE).getroot()
+        self.assertEqual(root.tag, "roblox")
+        self.assertTrue(root.findall(".//Item[@class='SpawnLocation']"))
+        self.assertTrue(root.findall(".//Item[@class='Script']"))
+        refs = [n.attrib["referent"] for n in root.iter("Item")]
+        self.assertEqual(len(refs), len(set(refs)))
+    def check_upload(self, mode):
+        calls=[]
+        def mock(key,path,method="GET",body=None,content_type=None):
+            calls.append(path)
+            self.assertEqual(key,"fake-key")
+            if method=="PATCH":
+                self.assertEqual(path,"assets/123")
+                msg = BytesParser(policy=policy.default).parsebytes(("Content-Type: "+content_type+"\r\nMIME-Version: 1.0\r\n\r\n").encode()+body)
+                fields = {p.get_param("name",header="content-disposition"):p.get_payload(decode=True) for p in msg.iter_parts()}
+                self.assertEqual(json.loads(fields["request"]), {"assetId":123,"assetType":"Place","published":mode=="publish"})
+                self.assertEqual(fields["fileContent"],PLACE.read_bytes())
+                return {"path":"operations/mock123"}
+            return {"done":True,"response":{"path":"assets/123","revisionId":"4","isPublished":mode=="publish"}}
+        self.assertEqual(upload("123","fake-key",mode,send=mock,sleep=lambda _:None),"4")
+        self.assertEqual(calls,["assets/123","operations/mock123"])
+    def test_save(self): self.check_upload("save")
+    def test_publish(self): self.check_upload("publish")
+    def test_invalid_target(self):
+        with self.assertRaises(ValueError):
+            upload("abc","fake-key","save")
+    def test_unconfirmed_upload(self):
+        def mock(key,path,method="GET",body=None,content_type=None):
+            if method=="PATCH": return {"path":"operations/mock123"}
+            return {"done":True,"response":{"path":"assets/999","revisionId":"4","isPublished":False}}
+        with self.assertRaises(RuntimeError):
+            upload("123","fake-key","save",send=mock)
+if __name__ == "__main__":
+    unittest.main()
