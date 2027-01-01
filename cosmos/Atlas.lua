@@ -90,6 +90,23 @@ for gi,g in ipairs(A.galaxies) do
         end
     end
 end
+-- New sectors are appended so legacy site seeds and saved IDs stay stable.
+local extra={
+    {1,"Lira","mag","Vigia","magnetar",0x94daff,"Sintonize o magnetômetro entre as descargas."},
+    {1,"Lira","icefall","Cinza","comet",0xc2ecff,"Atravesse a cauda de íons e recolha amostras."},
+    {1,"Alvorada","ember","Âmbar","giant",0xf47539,"Gigante vermelha • evite a baixa coroa."},
+    {1,"Alvorada","dwarf","Sal","dwarf",0xddf2ff,"Anã branca companheira de Âmbar."},
+    {2,"Poço Azul","qso","Nadir","quasar",0x8ad7ff,"Núcleo ativo • estude os jatos a distância."},
+    {2,"Poço Azul","drift","Sem Sol","lunar",0x637690,"Mundo errante no frio interestelar."},
+    {3,"Umbral","cloud","Berçário","nebula",0xff7299,"Levantamento do hidrogênio."},
+    {3,"Umbral","belt","O Enxame","belt",0xceb699,"Atravesse o anel de fragmentos."},
+}
+for _,v in ipairs(extra) do
+    local g=A.galaxies[v[1]]
+    local s=g.systems[#g.systems]
+    if s.name~=v[2] then s=system(g,v[2]) end
+    add(s,v[3],v[4],v[5],v[3]=="drift" and .46 or 0,v[6],nil,v[7])
+end
 A.materials={"Liga","Quartzo","Célula"}
 A.difficulties={"Explorador","Veterano","Abismo"}
 A.gear={
@@ -109,7 +126,7 @@ A.nodes={
  {52,-540,"arena","Cratera do Vigia"},{-483,92,"vault","Câmara de eco"},
  {489,-347,"secret","Caixa-preta"},{-35,24,"radio","Rádio de retorno"},
 }
-A.kinds={star="Coroa estelar",pulsar="Pulsar",gas="Atmosfera",hole="Horizonte de eventos",nova="Supernova",nebula="Nebulosa",station="Estação",earth="Biosfera",lunar="Regolito",ash="Vulcões",glass="Cristais",dust="Cânions",ocean="Arquipélago",jungle="Selva",frost="Gelo",desert="Dunas"}
+A.kinds={magnetar="Magnetar",comet="Cometa",giant="Gigante vermelha",dwarf="Anã branca",quasar="Quasar",belt="Cinturão",star="Coroa estelar",pulsar="Pulsar",gas="Atmosfera",hole="Horizonte de eventos",nova="Supernova",nebula="Nebulosa",station="Estação",earth="Biosfera",lunar="Regolito",ash="Vulcões",glass="Cristais",dust="Cânions",ocean="Arquipélago",jungle="Selva",frost="Gelo",desert="Dunas"}
 function A.locations(b)
     local all={}
     local rand=A.rand(b.seed*31)

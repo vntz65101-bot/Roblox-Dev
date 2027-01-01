@@ -95,9 +95,22 @@ function M.ship(parent,cf,engines)
         slab(x+sg*.72,2.26,2.84,.24,.34,2.08,red,nil,-.37,-sg*.33)
         for j=1,4 do slab(x+sg*.79,.53,j*.49,.12,.37,.28,0x394556) end
         local exhaust=C(x,.27,4.02)*R(pi/2,0,0)
+        -- Wing roots, ceramic tiles, hot nozzle petals and running lights.
+        local wing=C(sg*3.68,.13,.41)*R(0,-sg*.53,sg*.096)
+        block(g,wing*R(.07,0,0),V(3.88,.36,4.72),white,metal,"w")
+        for k=1,4 do
+            block(g,wing*C(sg*(.23+k*.29),.14,.94),V(.024,.06,1.66),dark,metal)
+        end
+        slab(sg*4.62,.34,2.16,2.64,.13,.14,dark,nil,0,.1*sg,-.43*sg)
+        slab(sg*5.92,.44,3.86,.33,.13,.62,sg==1 and 0x68fbc4 or 0xff4730,neon)
+        for k=0,11 do
+            local lip=exhaust*R(0,k*pi/6,0)*C(0,.41,.781)*R(-.2,0,0)
+            block(g,lip,V(.33,.71,.1),k%2==1 and 0x8a99ab or 0x5f6b7c,metal)
+        end
         disc(g,exhaust,.86,1.12,0x35465b,metal)
         disc(g,exhaust*C(0,.59,0),.65,.12,dark,metal)
         local lamp=disc(g,exhaust*C(0,.69,0),.51,.16,heat,neon)
+        disc(g,exhaust*C(0,.78,0),.29,.09,0xe2ffff,neon)
         if engines then
             M.flare(lamp,3.7,heat)
             local tail=ball(g,C(x,.27,5.71),V(.79,.79,3.3),0x5bdafa,neon,.28)

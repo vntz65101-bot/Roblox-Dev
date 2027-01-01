@@ -14,6 +14,7 @@ stage("Preparando a nave","RECEBENDO O ATLAS")
 local function get(n) return require(Store:WaitForChild(n)) end
 local A,M=get("Atlas"),get("Art")
 local Sim=get("OrbitSim")
+local SimNav=get("Navigator")
 local Land,Cosmos=get("Land"),get("Cosmos")
 local HUD,music=get("HUD"),get("Music")
 local net=Store:WaitForChild("Channel")
@@ -65,6 +66,27 @@ local function lighting(b,ground)
         workspace.Terrain.WaterReflectance=.49
     end
 end
+local curtain=M.new("ScreenGui",pg,{Name="Travessia",ResetOnSpawn=false,DisplayOrder=5,ScreenInsets=Enum.ScreenInsets.None})
+local vapor=M.new("Frame",curtain,{BorderSizePixel=0,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BackgroundColor3=c(0xc1d2db)})
+local phase
+local function atmosphere(b,low,high,veil,f)
+    local key=b.id..(low and "pad" or "free")
+    if key~=phase then
+        lighting(b,low)
+        phase=key
+    end
+    if low then
+        air.Density=.29+.34*math.min(1,high*.65)
+        Light.FogEnd=1900-1470*veil
+        clouds.Cover=.38
+    else
+        Light.ExposureCompensation=-.21
+        Light.Brightness=1.64
+        Light.Ambient=c(0x213144)
+    end
+    vapor.BackgroundColor3=c(f.wreck and 0x010306 or b.kind=="lunar" and 0x776e6a or 0xbad0e3)
+    vapor.BackgroundTransparency=1-(f.wreck and .91 or veil)
+end
 local function root()
     local ch=player.Character
     return ch and ch:FindFirstChild("HumanoidRootPart")
@@ -103,11 +125,11 @@ local function pickTrack()
 end
 local function update(state)
     local changed=not s or s.visit~=state.visit or s.mode~=state.mode
-    local prev=s
     s=state
     local b=A.bodies[s.body]
     if changed then
         mode()
+        phase=nil vapor.BackgroundTransparency=1
         if land then land.dispose() end
         if folder then folder:Destroy() end
         packet=nil avatar=nil land=nil space=nil collected={}
@@ -123,14 +145,10 @@ local function update(state)
             nextUpdate=0
         else
             lighting(b,false)
-            space=Cosmos.new(folder,s,ui.view)
+            space=Cosmos.new(folder,s,ui.view,atmosphere)
             if s.mode=="menu" then space(workspace.CurrentCamera,os.clock(),1/60,nil)
-            elseif s.mode=="route" then
-                if s.from==s.body then music.play("blast",.29,.74) else music.play("warp",.24,.81) end
-                pulse(0xacfaff,.22,.88)
-            elseif s.mode=="orbit" and prev and prev.mode=="route" then
-                pulse(0xafdeff,.21)
-            end
+            elseif s.launch then music.play("boost",.18,.66)
+            elseif s.mode=="route" then music.play("warp",.14,.72) end
         end
         pickTrack()
     end
@@ -164,13 +182,14 @@ local function event(tag,a,v)
         local r=root()
         if r then r.AssemblyLinearVelocity=a*(s.d.craft.boots and 124 or 92)+V(0,12,0) end
         pulse(0xa3ecff,.15,.21) music.play("boost",.28,1.35)
+    elseif tag=="evade" then ui.view.jolt=os.clock() music.play("boost",.14,1.34)
     elseif tag=="hit" then pulse(0xff7365,-.08,.32) music.play("rupture",.22,1.43)
     elseif tag=="strike" and land then
         streak(s.origin+a,s.origin+v,0xff542a,.58) music.play("blast",.17,1.44)
     elseif tag=="laser" then
         if a==0 then
-            local t=os.clock() local eye=workspace.CurrentCamera.CFrame
-            streak(eye*V(1,-5,-24),eye*V(13*math.sin(t*1.7),1+6*math.cos(t),-45),0x56eeff,.27)
+            local eye=workspace.CurrentCamera.CFrame
+            streak(eye*V(1,-1.2,-3),v and ui.view.enemy or eye*V(0,0,-82),v and 0x76eeff or 0xff8047,.09)
         elseif land then
             local who=Players:GetPlayerByUserId(a)
             local ch=who and who.Character
@@ -202,14 +221,22 @@ Run:BindToRenderStep("Ibis",Enum.RenderPriority.Camera.Value+1,function(dt)
         local f=packet and packet.f
         -- Extrapolate short gaps between authoritative packets for the moving star field.
         if f then
-            local delta=math.clamp(t-lastTime,0,.135)*(s.mode=="orbit" and Sim.rate or math.max(1,f.boost or 0))
+            local delta=math.clamp(t-lastTime,0,.12)*Sim.rate*math.max(1,f.boost or 0)
             local stamp=f.t
             local g=f.plasma
             local nova=s.mode=="orbit" and A.bodies[s.body].kind=="nova" and math.exp(-((stamp%9-5.4)/.57)^2) or 0
             grade.TintColor=c(0xf2f7ff):Lerp(c(0xff9854),g*.72)
-            grade.Brightness=g*.09+nova*.23
+            local b=A.bodies[s.body]
+            local flux=b.kind=="pulsar" and Sim.signal(f)^14 or 0
+            grade.Brightness=g*.09+nova*.21+flux*.055
+            if f.inside then grade.TintColor=c(0xffb497) end
             bloom.Intensity=.31+g*.48+nova*.91
-            f.t=stamp+delta space(cam,t,dt,f) f.t=stamp
+            local preview={}
+            for k,v in pairs(f) do preview[k]=v end
+            preview.t=stamp+delta
+            if f.launch and not f.descent then SimNav.launch(b,preview,f.launch+delta/Sim.rate)
+            elseif f.descent then SimNav.descend(b,preview,delta/Sim.rate) end
+            space(cam,t,dt,preview,s)
         elseif s.mode=="menu" then space(cam,t,dt,nil) end
     end
     if not packet then return end

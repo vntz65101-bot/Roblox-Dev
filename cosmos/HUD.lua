@@ -1,5 +1,4 @@
 local A=require(script.Parent:WaitForChild("Atlas"))
-local Sim=require(script.Parent:WaitForChild("OrbitSim"))
 local Q=require(script.Parent:WaitForChild("Quest"))
 local M=require(script.Parent:WaitForChild("Art"))
 local UIS=game:GetService("UserInputService")
@@ -8,6 +7,8 @@ local c,new=M.c,M.new
 local dark,deck,pale,soft,muted,ice,amber,red=0x060e1d,0x15293d,0xeff7ff,0xadc5d9,0x385168,0x77f6de,0xffbd69,0xff7773
 local bold,reg,mono=Enum.Font.GothamBold,Enum.Font.Gotham,Enum.Font.Code
 local fmt=string.format
+local Helm=require(script.Parent:WaitForChild("Helm"))
+local Instruments=require(script.Parent:WaitForChild("Instruments"))
 local HUD={}
 local function frame(parent,x,y,w,h,col,alpha,round)
     local f=new("Frame",parent,{Position=U(x,y),Size=U(w,h),BackgroundColor3=c(col or dark),
@@ -146,88 +147,36 @@ function HUD.new(pg,send,music)
         elseif action=="atlas" then atlas()
         elseif action=="fast" then send("fast")
         elseif action then
-            if s.mode=="orbit" and b.land then self.view.track=true end
             send("use",target)
         end
     end
     local take=anchor(btn(play,0,0,202,50,"",use,ice,15),.5,1,0,-22)
-    local stabilizer=anchor(btn(play,0,0,130,48,"Estabilizar",function() send("hold") end,deck),1,1,-19,-23)
-    local pilot=anchor(frame(play,0,0,124,124,dark,.62,62),0,1,33,-29)
+    local pilot=anchor(frame(play,0,0,124,124,dark,.75,62),0,1,26,-24)
     stroke(pilot,ice,.42)
     local inner=frame(pilot,21,21,82,82,dark,1,41)
     stroke(inner,soft,.73)
-    local stick=frame(pilot,38,38,48,48,ice,.29,24)
+    local stick=frame(pilot,38,38,48,48,pale,.59,24)
     stroke(stick,ice,.16)
-    local view={yaw=0,pitch=0,zoom=56,cockpit=false}
+    local view={yaw=0,pitch=0,roll=0,zoom=51,cockpit=false,track=false}
     self.view=view
-    local lastTouch=0
-    local function wake()
-        lastTouch=os.clock()
-        if s and (s.mode=="orbit" or s.mode=="route") then play.Visible=true end
-    end
-    UIS.InputBegan:Connect(wake)
-    local joy,look,pinch,lastX,lastY,span
-    local jx,jy=0,0
-    local function release()
-        joy=nil look=nil pinch=nil jx=0 jy=0 stick.Position=U(38,38)
-    end
-    local cockpit=anchor(btn(play,0,0,76,36,"Cabine",function()
-        view.cockpit=not view.cockpit
-    end,deck,13),1,0,-12,116)
-    local center=anchor(btn(play,0,0,80,36,"Mirar",function()
-        view.track=not view.track
-    end,deck,13),1,0,-94,116)
-    local auto=anchor(btn(play,0,0,92,36,"Piloto",function() send("pilot") end,deck,13),1,0,-182,116)
-    local brake=anchor(btn(play,0,0,89,40,"Frear",function() send("brake") end,deck,13),1,1,-19,-78)
-    local function move(p)
-        local dx=(p.X-pilot.AbsolutePosition.X-pilot.AbsoluteSize.X*.5)/(45*sc.Scale)
-        local dy=(p.Y-pilot.AbsolutePosition.Y-pilot.AbsoluteSize.Y*.5)/(45*sc.Scale)
-        local n=math.sqrt(dx*dx+dy*dy)
-        jx=dx/math.max(1,n) jy=dy/math.max(1,n)
-        if n<.11 then jx=0 jy=0 end
-        stick.Position=U(38+jx*43,38+jy*43)
-    end
-    local function controlsOn() return play.Visible and pilot.Visible and not overlay.Visible end
-    UIS.InputBegan:Connect(function(o,processed)
-        if not controlsOn() then return end
-        local typ=o.UserInputType
-        if typ~=Enum.UserInputType.Touch and typ~=Enum.UserInputType.MouseButton1 and typ~=Enum.UserInputType.MouseButton2 then return end
-        local p=o.Position
-        local q=pilot.AbsolutePosition
-        if not joy and p.X>=q.X-23 and p.X<q.X+pilot.AbsoluteSize.X+23 and p.Y>=q.Y-23 then
-            joy=o move(p)
-        elseif not processed and not look then
-            look=o lastX=p.X lastY=p.Y
-        elseif look and typ==Enum.UserInputType.Touch and not processed then
-            pinch=o span=(look.Position-p).Magnitude
-        end
-    end)
-    UIS.InputChanged:Connect(function(o)
-        if not pilot.Visible or overlay.Visible or not s or s.mode=="loading" then return end
-        local p=o.Position
-        if o==joy or joy and joy.UserInputType~=Enum.UserInputType.Touch and o.UserInputType==Enum.UserInputType.MouseMovement then
-            move(p)
-        elseif look and pinch and (o==look or o==pinch) then
-            local n=(look.Position-pinch.Position).Magnitude
-            view.zoom=math.clamp(view.zoom*math.exp((span-n)*.012/sc.Scale),21,1760)
-            span=n lastX=look.Position.X lastY=look.Position.Y
-        elseif look and (o==look or o.UserInputType==Enum.UserInputType.MouseMovement) then
-            local k=.006/sc.Scale
-            view.yaw=(view.yaw-(p.X-lastX)*k+math.pi)%(2*math.pi)-math.pi
-            view.pitch=math.clamp(view.pitch-(p.Y-lastY)*k,-1.56,1.56)
-            lastX=p.X lastY=p.Y view.track=false
-        elseif o.UserInputType==Enum.UserInputType.MouseWheel then view.zoom=math.clamp(view.zoom*math.exp(-p.Z*.21),21,1760) end
-    end)
-    UIS.InputEnded:Connect(function(o)
-        if o==joy then joy=nil jx=0 jy=0 stick.Position=U(38,38) end
-        if o==look then look=nil pinch=nil elseif o==pinch then pinch=nil end
-    end)
-    UIS.WindowFocusReleased:Connect(release)
-    local flightInfo=anchor(frame(play,0,0,286,44,dark,.25,8),.5,1,0,-82)
-    local caption=txt(flightInfo,5,0,276,38,"",14,pale,mono,true)
-    local progress=bar(flightInfo,6,38,274,ice)
     local overlay=full(root,dark,.32)
     overlay.Visible=false overlay.Active=true
+    local function wake() view.clean=false end
+    local function canFly()
+        return s and (s.mode=="orbit" or s.mode=="route") and play.Visible and not overlay.Visible
+    end
+    local helm=Helm.bind(gui,pilot,stick,sc,view,canFly,wake,send)
+    local function release() helm.reset() view.drive=false end
+    view.toggle=function() send("pilot") end
+    local dial=Instruments.new(play,view,frame,btn,txt,stroke,anchor,function() atlas() end,function() settings() end)
+    local brake=anchor(btn(play,0,0,83,43,"Frear",function() send("brake") end,dark,14),1,1,-14,-17)
+    brake.BackgroundTransparency=.4
+    local timeBtn=anchor(btn(play,0,0,61,37,"×1",function() send("fast") end,dark,13),1,0,-14,56)
+    local quick=anchor(btn(play,0,0,64,37,"ADM",function() admin() end,dark,13),1,0,-81,56)
+    quick.TextColor3=c(amber)
+    local flightInfo=anchor(frame(play,0,0,262,35,dark,.26,8),.5,1,0,-94)
+    local caption=txt(flightInfo,5,0,252,31,"",13,pale,mono,true)
+    local progress=bar(flightInfo,6,31,250,ice)
     local panel=anchor(frame(overlay,0,0,478,330,dark,.025,16),.5,.5,0,10)
     panel.Active=true stroke(panel,ice,.6)
     local heading=txt(panel,19,9,353,34,"",20,pale,bold)
@@ -315,26 +264,21 @@ function HUD.new(pg,send,music)
         open("atlas",world.name,g.name.."   /   "..world.system)
         row(A.kinds[world.kind]..(world.land and fmt("    ·    %.3f g",world.g) or "    ·    Voo orbital"),world.note,nil,amber)
         para(Q.orbit(world),37)
-        if s.lab then
-            navRow("ADM    /    Ir agora",function() send("admin","fly",id) close() end)
-            if s.mode=="orbit" and id~=s.body then
-                row("Testar viagem completa",nil,function() send("go",id) close() end)
+        if s.lab then navRow("ADM    /    Ir agora",function() send("admin","fly",id) close() end) end
+        if s.mode=="orbit" then
+            navRow("Marcar no GPS • controle manual",function() send("mark",id) close() end)
+            if id~=s.body or flight and flight.r>10 then
+                row("ÍRIS   /   Viagem assistida",world.land and "Conduzir a viagem e pousar." or "Conduzir a viagem e ajustar a órbita.",function()
+                    send("go",id,true) close()
+                end,ice)
+                row("ÍRIS   /   Deixar em órbita","Qualquer movimento do manche interrompe a rota.",function()
+                    send("go",id,false) close()
+                end)
+            elseif world.land then
+                para("Aponte para o planeta e avance. Os motores de pouso entram na aproximação.",44,ice)
             end
-        elseif id==s.body then
-            navRow(s.mode=="orbit" and world.land and "Pousar" or "Você está aqui",function()
-                if s.mode=="orbit" and world.land then view.track=true send("use") end
-                close()
-            end)
-        elseif s.mode=="orbit" and Q.canFly(d,world) then
-            navRow("Viajar    /    "..math.floor(Sim.transit(b,world)/60).." min    →    "..world.name,function() send("go",id) close() end)
         else
-            para(not d.craft.ship and "Monte a Íbis no menu Base." or s.mode~="orbit" and "Decole antes de traçar uma rota." or
-                world.gal==2 and "Registre Sagittarius A* para liberar a travessia." or "Complete Pelágia e o pulsar Coroa para abrir a rota.",42,amber)
-        end
-        if s.mode=="orbit" and id~=s.body and (s.lab or Q.canFly(d,world)) then
-            row("ÍRIS   /   Piloto automático",world.land and "Conduzir a viagem e pousar." or "Conduzir a viagem e ajustar a órbita.",function()
-                send("go",id,true) close()
-            end,ice)
+            para(s.mode=="route" and "Use o manche para assumir o voo antes de trocar o destino." or "Decole para marcar o destino no GPS.",46,amber)
         end
         row("‹    Voltar",nil,returnTo or function() atlas() end)
     end
@@ -361,6 +305,7 @@ function HUD.new(pg,send,music)
             if n<16 then
                 row("Missão    →    "..A.bodies[step[1]].name,step[4],function() destination(step[1]) end,amber)
             end
+            row("Pulsar   /   Coroa",nil,function() destination("pulse") end,ice)
             for i,gal in ipairs(A.galaxies) do
                 row(gal.code.."   /   "..gal.name.."    ·    "..#gal.systems.." sistemas",nil,function() atlas(i) end)
             end
@@ -389,6 +334,18 @@ function HUD.new(pg,send,music)
     end
     settings=function()
         open("prefs","Expedição",s.lab and "ADM   /   Simulação" or s.store and "Salvamento automático" or "Sem salvamento nesta sessão")
+        if s.mode=="orbit" or s.mode=="route" then
+            if flight and (flight.inside or flight.wreck) then
+                navRow("Resgate • voltar ao último solo",function() close() send("recover") end)
+            elseif s.mode=="orbit" then
+                row("Estabilizar órbita","Use a menos de 12 raios do astro.",function() close() send("hold") end)
+            end
+            row("Diário e objetivos",nil,function() book() end)
+            row("Repor horizonte","Zera a rolagem da câmera sem mudar a velocidade.",function() view.roll=0 close() end)
+            row("Ocultar instrumentos","Toque na tela para voltar.",function() close() view.clean=true end)
+            row("Controles de voo","Arraste para olhar. Analógico para acelerar, dar ré ou deslizar.",nil)
+            para("Dois dedos para zoom, giro e subida ou descida. Toque no radar para centrar o GPS. O anel indica a velocidade e o ponto dourado indica o alvo.",83)
+        end
         row(hasSound and "Som   /   ligado" or "Som   /   desligado",nil,function() hasSound=not music.mute() settings() end)
         if s.mode=="ground" then
             row("Resgate até a nave","Volte ao pouso deste planeta. Recarga de 22 s.",function() close() send("return") end)
@@ -398,7 +355,7 @@ function HUD.new(pg,send,music)
             para("Siga a marca dourada e toque no botão verde perto do alvo. Abra o Diário para procurar cristais e caixas-pretas.",65)
             para("Use Base para construir. Ao terminar a nave, volte ao módulo de pouso na Terra para decolar.",55)
             para("Segure Pulso perto dos inimigos. Saia dos círculos vermelhos. Esquivar dá imunidade breve. A escolta protege o chefe.",66)
-            para("Abra o Atlas em órbita para viajar. Passe pelos anéis de coleta. Use Mirar, manche e Estabilizar para fazer leituras.",64)
+            para("Abra o Atlas em órbita para viajar. Toque no radar para mirar. Para estabilizar use •••.",64)
             para("WASD   /   E interagir   /   F disparar   /   Q esquivar   /   R estabilizar   /   M atlas   /   B base",54,ice)
         end)
         row("Voltar ao menu","Retoma a viagem ou o último pouso. ADM descarta os testes.",function() send("menu") close() end,amber)
@@ -416,6 +373,10 @@ function HUD.new(pg,send,music)
             row(label,nil,function() close() send("admin",key,value) end)
         end
         navRow("Viajar para qualquer destino",function() atlas() end)
+        cmd("Decolagem   /   Terra","launch")
+        cmd("Pulsar   /   Coroa","fly","pulse")
+        cmd("Sair da Via Láctea   /   Borda","edge")
+        cmd("Batalha orbital   /   Selene","fly","MW-7")
         cmd("Buraco negro    /    Sagittarius A*","fly","sgr")
         cmd("Testar supernova    /    Sino","fly","death")
         cmd("Equipar nave e melhorias","kit")
@@ -429,10 +390,11 @@ function HUD.new(pg,send,music)
         cmd("Reiniciar só a simulação","fresh")
         cmd("Sair do ADM e restaurar campanha","close")
     end
-    local keys={W="up",S="down",A="left",D="right",F="fire"}
+    local keys={W="up",S="down",A="left",D="right",F="fire",Space="climb",LeftControl="sink"}
     UIS.InputBegan:Connect(function(o,processed)
+        if view.clean then view.clean=false play.Visible=true return end
         if processed or not play.Visible or overlay.Visible or not s then return end
-        local k=o.KeyCode.Name
+        local k=o.KeyCode and o.KeyCode.Name
         if keys[k] then held[o]=keys[k]
         elseif k=="E" then use()
         elseif k=="Q" then send("dash")
@@ -442,44 +404,30 @@ function HUD.new(pg,send,music)
     end)
     UIS.InputEnded:Connect(function(o) held[o]=nil end)
     UIS.WindowFocusReleased:Connect(reset)
-    local lastFire,lastSteer=0,0
-    local dx,dy=0,0
+    local lastFire=0
     function self.input(t)
-        if view.track and flight then
-            view.yaw=math.atan2(flight.px,flight.pz)
-            local limb=flight.assist=="land" and math.clamp((1.91-flight.r)/.89,0,1)*1.18 or 0
-            view.pitch=math.clamp(math.asin(math.clamp(-flight.py/flight.r,-1,1))+limb,-1.56,1.56)
-        end
         if now and t>=untilTime then toast.Visible=false end
         now=t
-        if s and (s.mode=="orbit" or s.mode=="route") then
-            local urgent=flight and (flight.raiders or flight.heat>20 or flight.r<1.12 and flight.assist~="land")
-            if urgent or overlay.Visible or joy or next(held) then lastTouch=t end
-            play.Visible=t-lastTouch<5
-        end
-        if not s or not play.Visible then return end
-        local x,y,f=0,0,false
+        if not s then return end
+        if view.clean then play.Visible=false return end
+        if not play.Visible then return end
+        local x,y,z,f=0,0,0,false
         if not overlay.Visible then
             for _,key in pairs(held) do
                 if key=="fire" then f=true
                 elseif key=="left" then x=x-1
                 elseif key=="right" then x=x+1
-                elseif key=="up" then y=y-1
-                elseif key=="down" then y=y+1 end
+                elseif key=="up" then y=y+1
+                elseif key=="down" then y=y-1
+                elseif key=="climb" then z=z+1
+                elseif key=="sink" then z=z-1 end
             end
         end
-        if f and t>=lastFire and fire.Visible then lastFire=t+.083 send("fire") end
-        if s.mode~="ground" then
-            x=math.clamp(x,-1,1) y=math.clamp(y,-1,1)
-            x=math.clamp(x+jx,-1,1) y=math.clamp(y+jy,-1,1)
-            if s.mode=="orbit" then
-                y=-y
-            end
-            if dx~=x or dy~=y or (x~=0 or y~=0) and t-lastSteer>=.13 then
-                if s.mode=="orbit" then send("bearing",view.yaw,view.pitch) end
-                dx=x dy=y lastSteer=t send("steer",x,y)
-            end
+        if s.mode=="route" or s.mode=="orbit" then
+            helm.step(t,x,y,z,flight and flight.raiders~=nil)
+            dial.step(root.AbsoluteSize.X/sc.Scale,root.AbsoluteSize.Y/sc.Scale)
         end
+        if f and t>=lastFire and fire.Visible then lastFire=t+.115 send("fire") end
     end
     function self.ask(seq)
         open("cipher","Decodificador","Memorize a ordem dos "..#seq.." sinais.")
@@ -524,7 +472,7 @@ function HUD.new(pg,send,music)
         if changed then
             action=nil focus=nil close() mark.Visible=false take.Visible=false
             toast.Visible=false flightInfo.Visible=false
-            dx=0 dy=0
+            view.clean=false
         end
         menu.Visible=(mode=="menu")
         play.Visible=(mode=="ground" or mode=="orbit" or mode=="route")
@@ -542,20 +490,30 @@ function HUD.new(pg,send,music)
             end
             save.TextColor3=c(s.store and soft or red)
         end
-        HUDbar.Visible=mode=="ground" or mode=="orbit"
+        local flying=mode=="orbit" or mode=="route"
+        HUDbar.Visible=mode=="ground" info.Visible=mode=="ground" nav.Visible=mode=="ground"
         depot.Visible=mode=="ground"
         aBtn.Visible=s.owner style(aBtn,s.lab and amber or deck)
         sound.Text=hasSound and "Som  •  on" or "Som  •  off"
-        pilot.Visible=mode=="orbit" or mode=="route"
-        stabilizer.Visible=mode=="orbit"
-        auto.Visible=pilot.Visible
-        brake.Visible=mode=="orbit"
-        cockpit.Visible=pilot.Visible center.Visible=mode=="orbit"
+        pilot.Visible=flying brake.Visible=flying
+        timeBtn.Visible=flying and s.lab quick.Visible=flying and s.owner
         if changed then
-            lastTouch=os.clock() release() self.wasAuto=false flight=nil view.yaw=0 view.pitch=0 view.track=false
-            if mode=="orbit" then self.note("Arraste para olhar  •  pinça para afastar  •  Piloto para ÍRIS",3.4) end
+            flight=nil
+            dial.hide()
+            local keep=flying and previous and (previous.mode=="route" or previous.mode=="orbit") and
+                (mode~=previous.mode or previous.body==s.body and not s.lab)
+            if not keep then
+                release() view.yaw=0 view.pitch=s.launch and -.26 or 0 view.roll=0 view.track=(mode=="orbit" and (b.kind=="hole" or b.kind=="quasar")) view.zoom=51
+            end
         end
         fire.Visible=mode=="ground" dash.Visible=mode=="ground"
+        if not flying then
+            style(take,ice)
+            take.Size=U(202,50) take.Position=D(.5,0,1,portrait and -209 or -22)
+            take.TextSize=15 take.BackgroundTransparency=0
+            dash.Position=D(1,-122,1,portrait and -137 or -70)
+            fire.Position=D(1,-20,1,portrait and -138 or -124)
+        end
         if previous and not previous.lab and s.lab and mode~="loading" then admin() end
         if previous and previous.mode=="loading" and s.lab and mode=="ground" and self.showAdm then
             admin() self.showAdm=false
@@ -618,7 +576,7 @@ function HUD.new(pg,send,music)
         quest.Text=msg
         return point,distance
     end
-    local point,dist
+    local point,dist=nil,0
     function self.marker(cam)
         if not point or not s or s.mode~="ground" or overlay.Visible or dist<17 then mark.Visible=false return end
         local p=cam:WorldToViewportPoint(s.origin+Vector3.new(point.x,point.y+9,point.z))
@@ -643,14 +601,6 @@ function HUD.new(pg,send,music)
         local tk=packet
         local f=tk.f
         flight=f
-        if f then
-            auto.Text=f.auto and "ÍRIS   •   ON" or "Piloto"
-            style(auto,f.auto and ice or deck)
-            if f.auto and not self.wasAuto and s.mode=="orbit" then view.track=true end
-            self.wasAuto=f.auto
-        end
-        center.Text=view.track and "Livre" or "Mirar"
-        cockpit.Text=view.cockpit and "Externa" or "Cabine"
         local dashReady=tk.dash<=0
         dash.Text=dashReady and "Esquivar" or fmt("%.1f s",tk.dash)
         hp(tk.hp/tk.max)
@@ -671,66 +621,40 @@ function HUD.new(pg,send,music)
                 end
             end
         elseif f then
-            point=nil target=nil take.Visible=true flightInfo.Visible=true
-            HUDbar.Visible=s.mode=="orbit" and (not b.land or f.assist~=nil)
-            local y=portrait and 202 or 116
-            cockpit.Position=D(1,-12,0,y) center.Position=D(1,-94,0,y) auto.Position=D(1,-182,0,y)
-            reserve(f.air/100)
-            vitals.Text=fmt("ESC  %d    MOTOR  %d%%",math.ceil(tk.hp),math.floor(f.air))
+            point=nil target=nil action=nil
+            dial.update(s,f,tk,portrait)
+            timeBtn.Text=fmt("×%d",math.max(1,f.boost))
+            timeBtn.Position=D(1,-14,0,portrait and 109 or 57)
+            quick.Position=D(1,-81,0,portrait and 109 or 57)
+            local active=s.mode=="orbit" and not f.launch and f.r<=10
+            take.Visible=active and not b.land and not f.raiders and not f.inside and not f.wreck and not d.done[b.id]
+            brake.Visible=not f.inside and not f.wreck and not f.descent
+            pilot.Visible=not f.inside and not f.wreck
+            flightInfo.Visible=false
+            take.Size=U(143,42) take.TextSize=13 take.BackgroundTransparency=.21
+            take.Position=D(.5,0,1,portrait and -272 or -98)
             fire.Visible=f.raiders~=nil dash.Visible=fire.Visible
-            if s.mode=="route" then
-                local w=f.t/s.duration
-                local cross=b.gal~=A.bodies[s.from].gal
-                title.Text=s.from==s.body and "Lançamento" or "Rota   /   "..b.name
-                quest.Text=s.from==s.body and "Do vale até a órbita." or "Em trânsito"
-                sub.Text=A.galaxies[b.gal].name
-                local msg=s.from==s.body and (w<.4 and "Subindo" or "Inserção orbital") or
-                    w<.19 and "Saindo da órbita" or w>.84 and "Aproximação" or
-                    cross and (w<.35 and "Saindo da galáxia" or w<.66 and "Vazio intergaláctico" or "Entrada na galáxia") or
-                    (s.duration>=600 and "Espaço interestelar" or "Cruzeiro")
-                local eta=math.ceil(math.max(0,s.duration-f.t)/math.max(1,f.boost))
-                if f.gate then msg="Anel de coleta" end
-                caption.Text=fmt("%s   /   %02d:%02d",msg,math.floor(eta/60),eta%60)
-                progress(w,ice)
-                take.Visible=s.lab action=s.lab and "fast" or nil take.Text=f.boost==0 and "Tempo   ×1   ›" or f.boost==4 and "Tempo   ×4   ›" or "Tempo   ×16   ›"
-            else
+            dash.Position=D(1,-14,1,-70) fire.Position=D(1,-14,1,-123)
+            if f.raiders then
+                flightInfo.Visible=true
+                caption.Text=fmt("Alvos %d   /   Blindagem %d",f.raiders,f.enemy or 0)
+                progress(math.min(1,(f.reload or 4)/4),f.alert and red or ice)
+                flightInfo.Position=D(.5,0,1,portrait and -269 or -96)
+            elseif take.Visible then
                 local ok,total,label,phase=Q.window(b,f)
-                title.Text=A.kinds[b.kind]
-                local unit=b.kind=="hole" and " Rs" or " R"
-                sub.Text=fmt("%.2f%s    /    %+.2f R/s",f.r,unit,f.vr*Sim.rate)
-                local done=d.done[b.id]
-                quest.Text=done and "Dados registrados. Abra o Atlas." or Q.orbit(b)
                 action="use"
-                take.Text=b.land and "Pousar" or "Registrar   "..math.min(total,f.samples).."/"..total
-                if f.raiders then
-                    take.Visible=false action=nil
-                    caption.Text=f.alert and "ATAQUE   /   Esquive no impacto!" or "Interceptores restantes   "..f.raiders
-                    progress(f.t%3.8/3.8,red)
-                elseif b.land or done then
-                    local _,nextStep=Q.chapter(d)
-                    caption.Text=fmt("Vel. %.2f R/s   •   %s",f.speed*Sim.rate,f.assist=="land" and "Descendo" or f.assist=="orbit" and "Circularizando" or f.power>.01 and "Empuxo" or "Inércia")
-                    if f.assist=="land" then take.Text="Cancelar pouso" end
-                    progress(1,ice)
-                    if not b.land then action="atlas" take.Text="Abrir Atlas" end
-                elseif phase then
-                    caption.Text=ok and "Janela aberta   /   Registre!" or fmt("Fase %d%%   /   Alvo %s",math.floor(phase*100),label)
-                    progress(phase,ok and ice or amber)
-                elseif label~="" then
-                    local danger=b.kind=="hole" and f.r<3
-                    caption.Text=danger and "PERIGO   /   Afaste-se!" or ok and "Estabilize e registre" or "Ajuste a órbita   /   "..label
-                    if b.kind=="hole" then caption.Text=caption.Text..fmt("\nRelógio externo ×%.2f",1/math.max(.01,f.clock)) end
-                    progress(f.r/8,danger and red or ok and ice or amber)
-                else caption.Text="Sonda em posição" progress(1,ice) end
-                if f.heat>12 then quest.Text=fmt("Calor  %d%%   /   Afaste-se!",math.floor(f.heat)) end
-                style(take,(b.land or done or ok) and ice or amber)
+                do
+                    take.Text=fmt("Registrar   %d/%d",f.samples,total)
+                    style(take,ok and ice or deck)
+                    if phase then
+                        flightInfo.Visible=true
+                        flightInfo.Position=D(.5,0,1,portrait and -322 or -146)
+                        caption.Text=ok and "Recebendo • registre agora" or label
+                        progress(phase,ok and ice or amber)
+                    end
+                end
             end
         end
-        if s.mode~="orbit" then style(take,ice) end
-        if pilot.Visible then
-            take.BackgroundTransparency=.18 stabilizer.BackgroundTransparency=.34
-            brake.BackgroundTransparency=.34
-            if not portrait then dash.Position=D(1,-122,1,-78) end
-        else take.BackgroundTransparency=0 end
     end
     return self
 end

@@ -31,7 +31,7 @@ class TestUpload(unittest.TestCase):
             ("ServerScriptService","Script","Expedition","cosmos/Expedition.server.lua"),
             ("ServerScriptService","ModuleScript","Landmass","cosmos/Landmass.lua"),
         ]
-        for name in "Art Atlas Cosmos Field HUD Land Music OrbitSim Quest Orbit Stardust".split():
+        for name in "Art Atlas Cosmos Field HUD Navigator Helm Instruments Coast Cabin Globe Phenomena Land Music OrbitSim Quest Orbit Stardust".split():
             folder="src" if name in ("Orbit","Stardust") else "cosmos"
             components.append(("ReplicatedStorage","ModuleScript",name,f"{folder}/{name}.lua"))
         for service,kind,name,file in components:
@@ -51,14 +51,19 @@ class TestUpload(unittest.TestCase):
         level=ET.parse(PLACE.with_suffix(".rbxlx"))
         scripts={item.findtext("./Properties/*[@name='Name']"):item.findtext("./Properties/*[@name='Source']") or ""
                  for item in level.findall(".//Item")}
-        self.assertIn("UIS.InputChanged:Connect",scripts["HUD"])
+        self.assertIn("UIS.InputChanged:Connect",scripts["Helm"])
         self.assertIn("view.cockpit",scripts["Cosmos"])
         self.assertIn("S.pilot",scripts["OrbitSim"])
         self.assertIn('op=="pilot"',scripts["Expedition"])
         self.assertIn("S.air(b,r)",scripts["OrbitSim"])
-        self.assertIn('p.real and op=="fast"',scripts["Expedition"])
+        self.assertIn('op=="fast" and p.real',scripts["Expedition"])
         self.assertIn("p.d.journey.elapsed",scripts["Expedition"])
         self.assertNotIn("if f.r>16",scripts["OrbitSim"])
+        self.assertNotIn('"Pousar"',scripts["HUD"])
+        self.assertIn("N.enter(f)",scripts["Expedition"])
+        self.assertIn("N.descend(b,f,duration)",scripts["Expedition"])
+        self.assertIn("f.inside=0",scripts["Expedition"])
+        self.assertIn("S.signal(f)",scripts["OrbitSim"])
 
     def check_upload(self, mode):
         calls=[]

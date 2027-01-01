@@ -49,6 +49,21 @@ local function point(g,p,b,cf)
             box(g,cf*C(s*11,5,0),V(.69,1,1.52),blue,neon)
         end
         outpost(g,cf*C(16,0,11),"tent")
+        for i=1,28 do
+            local rim=cf*R(0,i*pi/14,0)*C(0,.54,14.6)
+            box(g,rim,V(.22,.06,i%7==0 and 1.94 or .81),i%7==0 and blue or milk,metal)
+        end
+        for _,sg in ipairs({-1,1}) do
+            local pole=cf*C(21*sg,0,-15)
+            for _,u in ipairs({-1,1}) do box(g,pole*C(1.6*u,17,0),V(.52,35,.52),ink,metal) end
+            for j=1,9 do
+                box(g,pole*C(0,3.7*j,0),V(3.8,.52,1.2),j%3==1 and gold or milk,metal)
+                box(g,pole*C(0,3.7*j-1.8,0)*R(0,0,.72*(-1)^j),V(.3,4.9,.36),ink,metal)
+            end
+            box(g,pole*C(0,35,0),V(3,.33,2),blue,neon)
+            disc(g,pole*C(0,37.9,0),.12,6,ink,metal)
+            ball(g,pole*C(0,41,0),.46,0xff4f23,neon)
+        end
     elseif k=="wreck" then
         art.ship(g,cf*C(0,1,0)*R(.31,1.4,-.71),false)
         local fire=ball(g,cf*C(-3,2,0),2.1,gold,neon)
@@ -187,8 +202,8 @@ function Land.new(parent,b,o)
     local ship=nil
     local bases={}
     local self={pts=pts}
-    function self.refresh(d)
-        if d.craft.ship and not ship then ship=art.ship(parent,root*C(-6,58,0)*R(0,-.42,0),false) end
+    function self.refresh(d,airborne)
+        if not airborne and d.craft.ship and not ship then ship=art.ship(parent,root*C(-6,58,0)*R(0,-.42,0),false) end
         for i,m in ipairs(d.bases) do
             if m.id==b.id and not bases[i] then
                 bases[i]=art.group(parent,"Posto")

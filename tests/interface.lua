@@ -21,9 +21,11 @@ function mathbox:Lerp(other,k) return self+(other-self)*k end
 function mathbox:PointToObjectSpace(a) return a-self end
 local any=setmetatable({},{__index=function(t,k) return k end})
 local function sig()
-    return {Connect=function(self,fn) self.call=fn end,Wait=function() end}
+    local callbacks={}
+    return {Connect=function(self,fn) table.insert(callbacks,fn) end,Wait=function() end,
+        call=function(...) for _,f in ipairs(callbacks) do f(...) end end}
 end
-local buttons,instances={},{}
+local buttons,instances,frames,labels={},{},{},{}
 local actions={}
 local obj={}
 function obj:GetPropertyChangedSignal() return sig() end
@@ -49,11 +51,15 @@ function obj:FindFirstChildOfClass(k) return self[k] end
 function obj:WorldToViewportPoint(vv) return v(510,220,54) end
 local function inst(k)
     local self=setmetatable({ClassName=k,PlaybackSpeed=1},{__index=obj})
+    if k=="TextLabel" then table.insert(labels,self) end
     if k=="TextButton" then
         self.Activated=sig() self.InputBegan=sig() self.MouseLeave=sig()
         table.insert(buttons,self)
     end
-    if k=="ScreenGui" or k=="Frame" then self.AbsoluteSize=v(844,390) end
+    if k=="ScreenGui" or k=="Frame" then
+        self.AbsoluteSize=v(844,390) self.AbsolutePosition=v()
+        table.insert(frames,self)
+    end
     instances[k]=(instances[k] or 0)+1
     return self
 end
@@ -84,7 +90,7 @@ local enum=setmetatable({RenderPriority={Camera={Value=1}}},{__index=function() 
 Vector2={new=v} Vector3={new=v,zero=v(),xAxis=v(1),zAxis=v(0,0,1)}
 CFrame={new=v,Angles=v,lookAt=v,fromMatrix=v}
 UDim=fake UDim2={fromOffset=v,fromScale=v,new=function(x,a,y,b) return v(a,b) end}
-NumberSequenceKeypoint=fake NumberSequence=fake Color3={fromRGB=v} ColorSequence=fake NumberRange=fake TweenInfo=fake
+ColorSequenceKeypoint=fake NumberSequenceKeypoint=fake NumberSequence=fake Color3={fromRGB=v} ColorSequence=fake NumberRange=fake TweenInfo=fake
 Enum=enum Instance={new=inst}
 workspace={Terrain=inst("Terrain"),Gravity=70,CurrentCamera=inst("Camera")}
 workspace.CurrentCamera.ViewportSize=v(844,390)
@@ -107,6 +113,10 @@ local function click(t,pattern)
     for i=#buttons,1,-1 do
         local b=buttons[i]
         if b.Text==t or pattern and string.find(b.Text,t,1,true) then b.Activated.call() return end
+    end
+    for i=#labels,1,-1 do
+        local q=labels[i]
+        if q.Text==t and q.Parent.ClassName=="TextButton" then q.Parent.Activated.call() return end
     end
     error("Button missing "..t)
 end
@@ -155,16 +165,54 @@ for _,id in ipairs({"earth","mars","jove","sgr","sat","pulse","death","MW-5","MW
     packet.f.gate=.3 packet.f.gateX=.58 packet.f.gateY=.37
     for i=1,11 do packet.f.t=state.duration*i/11 draw() end
     scene("orbit",id)
-    if id=="MW-7" then packet.f.raiders=2 event("laser",0) end
+    if id=="MW-7" then packet.f.raiders=2 packet.f.enemy=125 packet.f.reload=3 event("laser",0) end
     for i=1,25 do packet.f.t=i*.8 packet.f.r=6-i*.175 draw() end
 end
 scene("orbit","earth")
 click("Cabine") draw() click("Externa") draw()
-click("Mirar") draw() click("Livre") draw()
-click("Piloto") assert(actions[#actions][1]=="pilot")
+click("GPS") draw() click("×") draw()
+click("ÍRIS") assert(actions[#actions][1]=="pilot")
 click("Frear") assert(actions[#actions][1]=="brake")
-click("Estabilizar") assert(actions[#actions][1]=="hold")
+click("•••") click("Estabilizar órbita") assert(actions[#actions][1]=="hold")
 packet.f.assist="land" packet.f.plasma=.45 packet.f.r=1.04 packet.f.pz=1.04
 draw()
+-- Deliver real concurrent pointer sequences through all connected callbacks.
+local pilot
+for _,o in ipairs(frames) do
+    if o.Size and o.Size.X==124 and o.Size.Y==124 then pilot=o end
+end
+assert(pilot) pilot.AbsolutePosition=v(26,242) pilot.AbsoluteSize=v(124,124)
+local thumb={UserInputType="Touch",Position=v(88,304)}
+local drag={UserInputType="Touch",Position=v(610,183)}
+local pinch={UserInputType="Touch",Position=v(650,221)}
+ui.InputBegan.call(thumb,true)
+ui.InputBegan.call(drag,false)
+thumb.Position=v(88,258)
+ui.InputChanged.call(thumb)
+drag.Position=v(672,145)
+ui.InputChanged.call(drag)
+draw()
+local a=actions[#actions]
+assert(a[1]=="helm" and a[2][2]>.96 and a[2][4]<-.2 and a[2][5]>.15)
+ui.InputBegan.call(pinch,false) pinch.Position=v(710,166) ui.InputChanged.call(pinch) draw()
+a=actions[#actions]
+assert(a[2][2]>.96 and a[2][3]>.22 and math.abs(a[2][6])>.08)
+ui.InputEnded.call(pinch) ui.InputEnded.call(drag) ui.InputEnded.call(thumb) draw()
+a=actions[#actions] assert(a[2][1]==0 and a[2][2]==0 and a[2][3]==0)
+print("Thumb, camera, pinch, roll, vertical movement and release OK")
+scene("orbit","earth",true)
+state.launch=true event("state",state)
+for i=0,75 do
+    require("Navigator").launch(A.bodies.earth,packet.f,i)
+    event("tick",packet) draw()
+end
+require("Navigator").enter(packet.f)
+for i=1,50 do
+    require("Navigator").descend(A.bodies.earth,packet.f,1)
+    event("tick",packet) draw()
+end
+for _,button in ipairs(buttons) do assert(button.Text~="Pousar") end
+scene("orbit","sgr",true) packet.f.inside=3 packet.f.r=.72 draw() draw()
+for _,id in ipairs({"mag","icefall","qso","dwarf","ember","belt","drift","cloud"}) do scene("orbit",id,true) end
 scene("menu","earth") click("CONTINUAR",true)
 print("Client event and UI smoke OK",#actions,"requests",version,"scenes",#buttons,"buttons instantiated")

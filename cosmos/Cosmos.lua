@@ -1,333 +1,313 @@
 local A=require(script.Parent:WaitForChild("Atlas"))
 local M=require(script.Parent:WaitForChild("Art"))
 local F=require(script.Parent:WaitForChild("Field"))
+local N=require(script.Parent:WaitForChild("Navigator"))
+local P=require(script.Parent:WaitForChild("Phenomena"))
+local Sim=require(script.Parent:WaitForChild("OrbitSim"))
+local Cabin=require(script.Parent:WaitForChild("Cabin"))
+local Land=require(script.Parent:WaitForChild("Land"))
 local Space={}
 local V,C,R=Vector3.new,CFrame.new,CFrame.Angles
 local sin,cos,pi=math.sin,math.cos,math.pi
-local box,ball,disc,ring=M.box,M.ball,M.disc,M.ring
+local min,max,abs=math.min,math.max,math.abs
+local box,ball=M.box,M.ball
 local neon,metal=Enum.Material.Neon,Enum.Material.Metal
-local function ease(a,b,t)
-    local f=math.clamp((t-a)/(b-a),0,1)
-    return f*f*(3-2*f)
-end
--- Layers are laid down on tangent frames so a low pass reveals relief and parallax.
-local function relief(model,b,rng)
-    local wet=b.kind=="earth" or b.kind=="jungle" or b.kind=="ocean"
-    local air=b.kind~="lunar" and b.id~="eu" and b.id~="plu"
-    local tint=wet and 0xadbfb3 or b.color
-    for j=1,26 do
-        local a=rng()*6.28
-        local y=(rng()-.5)*2.4
-        local base=R(0,a,0)*R(y,0,rng()*2)
-        for k=1,7 do
-            local bump=base*R(.055*sin(k*2+j),.048*k,0)*C(0,0,79.85)
-            local h=.28+rng()*1.28
-            local color=M.c(tint):Lerp(M.c(0x30333b),rng()*.72)
-            local peak=box(model,bump*R(.34,.21,.32),V(1+rng()*3,2+rng()*3,h),color,Enum.Material.Rock,"w")
-            peak.CastShadow=false
+local function ease(a,b,t) return N.smooth((t-a)/(b-a)) end
+local function skyMap(parent)
+    -- The points of light are actual chart entries projected onto a shell.
+    -- Keep them in the same inertial frame as the active high-detail object.
+    local cache={}
+    local last=0
+    return function(eye,t,id,f,near)
+        if t-last<.073 then return end
+        last=t
+        local x,y,z=N.world(id,f)
+        for _,key in ipairs(A.ids) do
+            local q=N.points[key]
+            local dx,dy,dz=q.x-x,q.y-y,q.z-z
+            local length=N.norm(dx,dy,dz)
+            local b=A.bodies[key]
+            local star=b.kind=="star" or b.kind=="giant" or b.kind=="nova" or b.kind=="pulsar"
+            local d=1540*q.size/max(.5,length)
+            local show=(not near or key~=id) and (d>.48 or star and length<115000)
+            if show then
+                local item=cache[key]
+                if not item then
+                    item=ball(parent,C(),1,star and (key=="sun" and 0xffe4be or b.color) or b.color,star and neon or Enum.Material.SmoothPlastic)
+                    cache[key]=item
+                end
+                item.CFrame=C(eye.Position+V(dx,dy,dz)*(771/max(.001,length)))
+                local size=math.clamp(d,.83,104)
+                item.Size=V(size,size,size)
+                if star then item.Transparency=.65*ease(17000,124000,length) end
+            elseif cache[key] then cache[key]:Destroy() cache[key]=nil end
         end
     end
-    if not air then return end
-    for j=1,19 do
-        local lat=(rng()-.5)*2.74
-        local axis=R(0,rng()*6.28,0)*R(lat,0,0)
-        for i=1,8 do
-            local swirl=i*.29
-            local p=axis*R(.036*cos(swirl+j),i*.059,0)*C(0,0,81.2+rng()*.47)
-            local fog=ball(model,p*R(0,0,sin(swirl)*.22),V(4+8*rng(),.9+2*rng(),.61),0xfff5eb,Enum.Material.SmoothPlastic,.49+rng()*.25)
-            fog.CastShadow=false
+end
+local function galaxy(parent)
+    -- Arm geometry is fixed in galactic coordinates. Fading into the halo
+    -- reveals the disk behind the ship, even when no course is selected.
+    local rng=A.rand(373)
+    local groups={}
+    for gi,d in ipairs(N.disks) do
+        local g=M.group(parent,d.name)
+        for i=1,184 do
+            local r=(rng()^.91)*.96+.01
+            local a=2.77*math.log(r)+pi*(i%2)+.46*(rng()+rng()-1)
+            local h=.15*(rng()-.5)*(.96-r)
+            local col=i%7==0 and 0xffddb5 or r<.22 and 0xffefdc or i%2==0 and 0x799eff or 0xb2cafa
+            ball(g,C(90*r*cos(a),90*h,90*r*sin(a)),.8+rng()*.74,col,neon,.31+rng()*.43)
+        end
+        for i=1,8 do ball(g,C(),V(i*3.3,i*1.54,i*3.3),0xffdbb1,neon,.59+.047*i) end
+        groups[gi]={g=g,scale=1}
+    end
+    local stamp=0
+    return function(eye,id,f,t)
+        if t<stamp then return end
+        stamp=t+.12
+        local x,y,z=N.world(id,f)
+        for gi,d in ipairs(N.disks) do
+            local a,b,c=d.x-x,d.y-y,d.z-z
+            local r=N.norm(a,b,c)
+            local loc=groups[gi]
+            local u=math.sqrt((a*a+c*c)/d.r^2+(b/d.h)^2)
+            if u>.7 and r>1 then
+                local scale=math.clamp(425*d.r/r/90,.035,5.4)
+                if abs(scale-loc.scale)>loc.scale*.006 then loc.g:ScaleTo(scale) loc.scale=scale end
+                local target=eye.Position+V(a,b,c)*(489/r)
+                loc.g:PivotTo(C(target)*R(gi*.052,0,gi*.07))
+            else loc.g:PivotTo(C(0,-340,0)) end
         end
     end
 end
-local function planet(parent,b,detail)
-    local model=M.group(parent,b.name)
-    local rgb=M.c(b.color)
-    local rand=A.rand(b.seed)
-    local kind=b.kind
-    local star=kind=="star" or kind=="pulsar" or kind=="nova"
-    local gas=kind=="gas"
-    local cold=kind=="frost" or kind=="lunar"
-    local base=b.id=="earth" and M.c(0x1959a3) or rgb
-    if kind=="station" then
+local function engines(parent)
+    local nozzles={}
+    for _,sign in ipairs({-1,1}) do
+        local obj=box(parent,C(),V(.06,.06,.06),0,nil,nil,1)
+        local strands={}
         for j=1,3 do
-            disc(model,C(0,j*12-19,0),11,11,0x394567,metal)
-            ring(model,C(0,j*12-19,0),17*j,3,0x677692,metal,30)
-            ring(model,C(0,j*12-18,0),17*j+2,.63,0x62eef3,neon,30)
+            strands[j]=P.beam(obj,V(),V(0,0,6),1,3,({0xeaffff,0x48ccff,0x2861ff})[j],({.02,.3,.74})[j])
         end
-        for i=1,7 do box(model,R(0,i*2*pi/7,0)*C(0,18,26),V(2,3,51),0xbbccd6,metal) end
-        return model
+        local lamp=M.new("PointLight",obj,{Range=5,Color=M.c(0x8defff),Brightness=.63,Shadows=false})
+        nozzles[#nozzles+1]={obj,sign,strands,lamp}
     end
-    if kind=="nebula" then
-        for j=1,54 do
-            local n=ball(model,C(rand()*165-82,rand()*90-45,rand()*86-43),.37,0xffffff,neon)
-            M.flare(n,rand()*79+32,j%2==0 and b.color or 0x6b83ff,.49)
-        end
-        return model
-    end
-    local globe=ball(model,C(),160,base,star and neon or Enum.Material.SmoothPlastic)
-    if star then
-        M.flare(globe,411,b.color,.19)
-        for i=1,57 do
-            local cf=R(0,i*2.4,0)*R(rand()*3.14,0,0)*C(0,0,80)
-            local tip=ball(model,cf,V(15,4+rand()*13,rand()*3+1),i%2==1 and b.color or 0xffd3a9,neon,.39)
-            if i%3==0 then M.flare(tip,63,b.color,.35) end
-        end
-        for i=1,4 do ball(model,C(),160+i*6,b.color,neon,.76+i*.049) end
-        if kind=="pulsar" then
-            for _,sign in ipairs({-1,1}) do
-                local p=R(0,0,.45)*C(0,sign*195,0)
-                disc(model,p,4,358,0xf9feff,neon,.14)
-                disc(model,p,12,361,b.color,neon,.63)
-                disc(model,p,25,361,b.color,neon,.85)
+    return function(pose,f,t,unit,ground,high)
+        local up=f.launch and 1-ease(3,97,high) or f.descent and 1-ease(.2,6,high) or 0
+        local p=f.power
+        for _,set in ipairs(nozzles) do
+            local q=set[1]
+            q.CFrame=pose*C(set[2]*2.16*unit,.27*unit,4.76*unit)*R(1.48*up,0,0)
+            set[4].Range=min(12,unit*6)
+            set[4].Brightness=.24+p*1.06
+            for j,beam in ipairs(set[3]) do
+                local length=(.41+p*(10+2*j+1.5*sin(t*22+j)))*unit
+                beam.Enabled=p>.005
+                beam.Attachment1.Position=V(0,0,length)
+                beam.Width0=unit*(.31+.36*j) beam.Width1=unit*(.11+.39*j)*(.5+p)
             end
         end
-    elseif gas then
-        for i=-19,19 do
-            local y=i*4
-            local color=rgb:Lerp(M.c(i%3==0 and 0x482639 or 0xfff6b4),rand()*.39)
-            local radius=math.sqrt(80^2-y*y)
-            ball(model,C(0,y,0),V(radius*2+1.95,6,radius*2+1.95),color)
-        end
-        if b.id=="jove" then ball(model,C(0,-19,77),V(27,10,5),0xc76036) end
-        if b.id~="jove" then
-            for i=1,4 do
-                ring(model,R(.21,0,b.id=="ura" and 1.21 or .27),103+i*9,i==3 and 2 or 8,
-                    i==1 and b.color or 0xfcd8b7,Enum.Material.SmoothPlastic,64,.24+.074*i)
-            end
-        end
-    else
-        -- Patch clusters, bent around the sphere using local tangent frames.
-        local ocean=b.id=="earth" or kind=="ocean" or kind=="jungle"
-        for j=1,18 do
-            local a,y=rand()*pi*2,(rand()-.5)*2.61
-            for k=1,7 do
-                local cf=R(0,a+(rand()-.5)*.85,0)*R(y+(rand()-.5)*.53,0,0)*C(0,0,79.05)*R(0,0,rand()*pi)
-                local pigment=ocean and M.c(k%2==0 and 0x668c5d or 0x608553) or rgb:Lerp(M.c(0x372c41),rand()*.36)
-                ball(model,cf,V(10+rand()*18,7+rand()*14,3.64),pigment)
-            end
-        end
-        if not cold then
-            for i=1,48 do
-                local a=rand()*6.28
-                local cf=R(0,a,0)*R((rand()-.5)*2.8,0,0)*C(0,0,81)*R(0,0,.25*sin(i))
-                ball(model,cf,V(14+rand()*20,1+rand()*4,1.92),0xf3e9d4,Enum.Material.SmoothPlastic,.42)
-            end
-        end
-        if ocean then
-            for _,q in ipairs({-1,1}) do ball(model,C(0,q*76,0),V(67,11,67),0xe8f8ff) end
-        end
     end
-    if detail and b.land then relief(model,b,rand) end
-    if not star and not cold then
-        for i=1,4 do
-            ball(model,C(),162+i*2.3,b.id=="earth" and 0x409dff or b.color,neon,.948+i*.01)
-        end
-        ball(model,C(),164,b.id=="earth" and 0x44aeff or b.color,neon,.88)
-        ball(model,C(),167,0xa1d6ff,neon,.956)
-    end
-    return model
 end
-function Space.new(parent,state,view)
+local function padView(parent,b,s)
+    local localWorld=M.new("Folder",parent,{Name="Plataforma"})
+    local land=Land.new(localWorld,b,s.origin)
+    land.refresh(s.d,true)
+    for i=1,8 do land.stream(V(0,58,0),{}) end
+    local m=box(localWorld,C(s.origin+V(-6,56,3)),V(6,.5,5),0,nil,nil,1)
+    local dust=M.dust(m,0xbbbdad,17,0,3)
+    dust.Texture="rbxasset://textures/particles/smoke_main.dds"
+    dust.SpreadAngle=Vector2.new(75,75) dust.LightEmission=.04
+    local function drop() land.dispose() localWorld:Destroy() end
+    return function(high,power)
+        dust.Rate=power*86*(1-ease(0,.1,high))
+    end,drop
+end
+local function tunnel(parent)
+    local lines={}
+    local rand=A.rand(912)
+    for i=1,82 do
+        local angle=rand()*pi*2
+        local q=box(parent,C(),V(.05,.05,1),i%6==0 and 0xffbd82 or 0x819bff,neon)
+        lines[i]={q,angle,rand(),rand()}
+    end
+    return function(frame,t)
+        for i,star in ipairs(lines) do
+            local phase=(t*.09+star[3])%1
+            local angle=star[2]+t*.28+phase*1.82
+            local r=4+phase*46+star[4]*8
+            star[1].CFrame=frame*C(cos(angle)*r,sin(angle)*r,-80+phase*88)*R(.7*sin(angle),-.7*cos(angle),angle)
+            star[1].Size=V(.035,.035,1+phase^2*13)
+            star[1].Transparency=.95-.72*sin(phase*pi)
+        end
+    end
+end
+function Space.new(parent,state,view,environment)
     local menu=state.mode=="menu"
-    local route=state.mode=="route"
-    local b=A.bodies[menu and "earth" or state.body]
-    local start=route and A.bodies[state.from]
-    local launch=route and state.from==state.body
-    local cross=route and start.gal~=b.gal
-    local deep=route and state.duration>=600
-    local sky=F.new(parent,b.seed+191)
     local ship=M.ship(parent,C(),menu)
-    local unit=menu and 1 or .065
-    if not menu then ship:ScaleTo(unit) end
-    local body=b.kind~="hole" and planet(parent,b,not route) or nil
-    local depart=route and not launch and start.kind~="hole" and planet(parent,start) or nil
-    local enemy=nil
-    local gate=M.group(parent,"Coletor")
-    if route then ring(gate,R(pi/2,0,0),6,.32,0x75faff,neon,28) end
-    local flash=ball(parent,C(),2.5,0xffe6ac,neon)
-    M.flare(flash,39,0xffcb8e,.12)
-    local stars={}
-    local random=A.rand(3954)
-    if route then
-        for i=1,100 do
-            local a=random()*pi*2
-            stars[i]={box(parent,C(),V(.08,.08,6),i%3==0 and 0xc5d2ff or 0x6fcfff,neon),a,random()*58+16,random()}
-        end
+    local fire=not menu and engines(parent)
+    local bridge,cockpit=nil,nil
+    local center=C(0,8200,0)
+    local hidden=C(0,-350,0)
+    local celestial,sky,stars,disks,body,detailed,group,foe,tube
+    local orient=R(0,0,0)
+    local pad,disposePad,oldSize,previousId
+    local smoothed,smoothedR,landing,groundTime
+    local trail={}
+    local function prepareSky()
+        if celestial then return end
+        celestial=M.new("Folder",parent,{Name="Firmamento"})
+        sky=F.new(celestial,191)
+        if not menu then stars=skyMap(celestial) disks=galaxy(celestial) end
     end
-    local free=not menu and not route
-    local bridge=M.group(parent,"Ponte")
-    local nozzle={}
-    local exhaust=M.group(parent,"Exaustão")
-    if not menu then
-        for _,sign in ipairs({1,-1}) do
-            local rib=C(sign*3.36,.3,-4.7)*R(0,0,-sign*.36)
-            box(bridge,rib,V(.29,6,.43),0x111e30,metal)
-            box(bridge,rib*C(-sign*.15,0,.17),V(.034,5,.09),0x67f9ff,neon)
-            box(bridge,C(sign*2.8,-2.72,-4.2)*R(-.25,0,sign*.28),V(3.8,1.95,2),0x172233,metal)
-            for i=1,10 do
-                box(bridge,C(sign*(1.65+i*.19),-2.36+.055*i,-3.21),V(.11,.11,.06),i>7 and 0xff9b46 or 0x7ae8ff,neon)
-            end
-            local beam=ball(exhaust,C(sign*2.16,.27,6),V(1,1,4),0x45ceff,neon,.23)
-            table.insert(nozzle,{beam,sign})
-        end
-        box(bridge,C(0,-3,-4.7),V(5,1.4,1.5),0x0e1625,metal)
-        for j=-7,7 do box(bridge,C(.112*j,-2.19,-4.66),V(.051,j==0 and .33 or .11,.06),0x7afaf2,neon) end
+    local function clearBody()
+        if group then group:Destroy() group=nil end
+        body=nil detailed=nil
     end
-    local center=C(0,4250,0)
-    local nav,orient=nil,center
-    local rel=V(0,0,-296)
-    local mote={}
-    if free then
-        for i=1,52 do
-            mote[i]={ball(parent,C(),random()*.063+.02,0x9bc7ff,neon,.5),random()*100,random()*100,random()*100}
-        end
+    local function spawn(b)
+        if detailed==b.id then return end
+        clearBody()
+        group=M.new("Folder",celestial,{Name=b.name})
+        detailed=b.id body=P.new(group,b)
     end
-    local shock={}
-    if b.kind=="nova" and free then
-        for i=1,3 do
-            local q=M.group(parent,"Onda de choque")
-            local tint=({0xff6128,0xffbd62,0x8d83ff})[i]
-            for j=1,50 do
-                local a=math.pi*2*j/50
-                local p=ball(q,R(0,0,a)*C(0,50+random()*3,random()*10),V(9,random()*4+1,2),tint,neon,.24)
-                M.flare(p,16,tint,.33)
-            end
-            shock[i]=q
-        end
-    end
-    local flames={}
-    if free and b.land then
-        for i=1,26 do
-            flames[i]=box(parent,C(),V(.08,.08,5+random()*10),i%3==0 and 0xffdd85 or 0xff5628,neon,nil,1)
-        end
-    end
-    local sx,sy=0,0
-    return function(cam,t,dt,f)
+    local preview={r=2.06,px=0,py=0,pz=2.06,t=0,theta=0}
+    return function(cam,t,dt,f,s)
         if not menu and not f then return end
-        local time=f and f.t or t
-        local w=route and math.clamp(time/state.duration,0,1) or 0
-        local speed=route and ease(.05,.35,w)*(1-ease(.68,.96,w)) or 0
-        local blend=math.min(1,dt*9)
-        local dx=f and (route and f.x or f.tx*.41) or 0
-        local dy=f and (route and f.y or f.ty*.4) or 0
-        sx=sx+(dx-sx)*blend sy=sy+(dy-sy)*blend
-        local power=f and (route and (f.boost>0 and .88 or .11) or f.power) or 0
-        local viewRot=R(0,view.yaw,0)*R(view.pitch,0,0)
-        local shake=f and (.018*power+.081*f.plasma+.032*speed)*.22 or 0
-        local base=center
-        if route then base=center*C(sx*11,-sy*5.3,0) end
-        local look=base*viewRot
-        if route then look=look*R(.07,0,0) end
-        local eye=menu and center or look*C(0,view.cockpit and 0 or view.zoom*unit*.21,view.cockpit and 0 or view.zoom*unit)
-        eye=eye*C(shake*sin(53*t),shake*cos(62*t),0)*R(0,0,-sx*.05)
+        s=s or state
+        local b=A.bodies[menu and "earth" or s.body]
         cam.CameraType=Enum.CameraType.Scriptable
-        cam.CFrame=eye cam.FieldOfView=menu and 57 or 68+speed*13+power*4
-        cam.Focus=eye*C(0,0,-34)
+        if menu then
+            prepareSky() spawn(b)
+            cam.CFrame=center cam.FieldOfView=57 cam.Focus=center*C(0,0,-30)
+            local wide=cam.ViewportSize.X>1.25*cam.ViewportSize.Y
+            local pos=wide and center*C(121,-51,-162) or center*C(16,107,-174)
+            body(center,pos,105,t,preview)
+            ship:PivotTo(center*C(wide and 8 or 0,(wide and 1 or 10)+.34*sin(.64*t),wide and -23 or -32)*R(.15,.58+.22*sin(.25*t),-.31))
+            sky(center,92,t,nil,nil,nil,nil)
+            return
+        end
+        local high=b.land and max(0,(f.r-1)*Sim.radiusKm(b)) or 1e6
+        local low=s.launch and high<2.1 and b.land
+        local veil=s.launch and (ease(.72,1.94,high)*(1-ease(2.34,6.6,high))) or 0
+        if environment then environment(b,low,high,veil,f) end
+        if low and not pad then
+            pad,disposePad=padView(parent,b,s)
+            if f.descent then
+                -- Orient the pad frame on the tangent below the ship while
+                -- cloud cover hides the change of scale. A drag still wins.
+                view.track=false view.pitch=-1.24 view.yaw=-.42 view.roll=0
+                landing=view.pitch groundTime=t
+            end
+        end
+        if low and landing then
+            if abs(view.pitch-landing)>.0001 then landing=nil
+            else
+                landing=-1.24+.95*ease(0,7,t-groundTime)
+                view.pitch=landing
+            end
+        end
+        if not low and pad then disposePad() pad=nil disposePad=nil end
+        if not low then prepareSky() end
+        if pad then pad(high,f.power) end
+        local position=low and C(s.origin+V(-6,58+high*310,0)) or center
+        local unit=low and 1 or .071
+        if oldSize~=unit then ship:ScaleTo(unit) oldSize=unit end
+        local attitude=R(0,view.yaw,0)*R(view.pitch,0,0)*R(0,0,view.roll or 0)
+        local blend=1-math.exp(-dt*7)
+        local thrust=view.drive
+        if f.launch then
+            orient=R(.075*sin(pi*f.launch/N.ascent),-.42*(1-ease(0,12,f.launch)),0)
+        elseif f.descent then
+            local down=R(-.06,0,0)
+            if not low then down=CFrame.lookAt(V(),V(-f.px,-f.py,-f.pz)) end
+            orient=orient:Lerp(down,blend)
+        elseif thrust then
+            orient=orient:Lerp(attitude*R(0,0,-.29*(view.side or 0)),blend)
+        elseif f.auto and f.speed>.01 then
+            orient=orient:Lerp(CFrame.lookAt(V(),V(f.vx,f.vy,f.vz)),blend)
+        end
+        local cockpitMode=view.cockpit
+        local speed=N.points[b.id].size*f.speed*Sim.rate
+        local shake=(.042*f.power+.24*f.plasma+(f.inside and .09 or 0))*unit
+        local offset=C(shake*sin(58*t),shake*cos(47*t),0)
+        local zoom=view.zoom*unit
+        local eye=position*attitude*(cockpitMode and C() or C(0,zoom*.102,zoom))*offset
+        if low and eye.Position.Y<s.origin.Y+58 then
+            eye=C(0,s.origin.Y+58-eye.Position.Y,0)*eye
+        end
+        if view.jolt then
+            local a=math.clamp((t-view.jolt)/.61,0,1)
+            eye=eye*R(0,0,.173*sin(a*pi*2)*(1-a))
+        end
+        cam.CFrame=eye cam.Focus=eye*C(0,0,-32)
+        view.fov=67+3.5*f.power+6*ease(2,240,speed)
+        cam.FieldOfView=view.fov
+        local shipPose=position*orient
+        ship:PivotTo(cockpitMode and hidden or shipPose)
+        fire(cockpitMode and hidden or shipPose,f,t,unit,low,high)
+        if cockpitMode then
+            if not bridge then
+                bridge=M.new("Folder",parent,{Name="Cabine"})
+                cockpit=Cabin.new(bridge)
+            end
+            cockpit(eye*R(.007*sin(2*t),0,-.024*(view.side or 0)),view,f,t)
+        elseif bridge then bridge:Destroy() bridge=nil cockpit=nil end
+        if f.plasma>.01 then
+            for j=1,22 do
+                if not trail[j] then
+                    trail[j]=box(parent,C(),V(.022,.027,3+j%6),j%4==0 and 0xffdf7c or 0xff6521,neon,nil,1)
+                end
+                local a=j*2.4
+                trail[j].CFrame=eye*C(3.9*cos(a),2.37*sin(a),-9+(j*.83+t*10)%11)*R(.17*sin(a),-.2*cos(a),0)
+                trail[j].Transparency=1-f.plasma*(.48+.27*sin(t*11+j))
+            end
+        elseif #trail>0 then
+            for _,v in ipairs(trail) do v:Destroy() end
+            trail={}
+        end
+        if low then
+            if celestial then
+                clearBody()
+                celestial:Destroy() celestial=nil sky=nil stars=nil disks=nil
+            end
+            return
+        end
+        local x,y,z=N.world(b.id,f)
+        local _,gal=N.region(x,y,z)
+        local aim=V(-f.px,-f.py,-f.pz)
+        -- Interpolate network samples without dragging a camera across a
+        -- reference-frame change or across the centre of a black hole.
+        if previousId~=b.id or f.inside or not smoothed then smoothed=aim smoothedR=f.r end
+        previousId=b.id
+        smoothed=smoothed:Lerp(aim,1-math.exp(-dt*19))
+        smoothedR=smoothedR+(f.r-smoothedR)*(1-math.exp(-dt*19))
+        local r=max(1.00005,smoothedR)
+        local radius=min(530,702/r)
+        if b.kind=="pulsar" or b.kind=="magnetar" or b.kind=="station" or b.kind=="belt" then radius=min(93,radius) end
+        if b.kind=="nova" then radius=min(84,radius) end
+        local target=center.Position+smoothed*(radius*r/max(.00001,smoothed.Magnitude))
+        local pose=C(target)
+        local ref=CFrame.lookAt(eye.Position,target)
+        local near=r<44 and not f.inside
+        if near then
+            spawn(b)
+            body(eye,pose,radius,f.t,f)
+        elseif body then clearBody() end
+        if not f.inside then
+            stars(eye,t,b.id,f,near)
+            disks(eye,b.id,f,t)
+        else
+            if not tube then tube=tunnel(parent) end
+            tube(eye,f.inside)
+        end
         local focal=50/math.tan(math.rad(cam.FieldOfView)*.5)
-        if free then
-            local target=V(-f.px,-f.py,-f.pz)
-            local l=math.min(1,dt*16)
-            if not nav or not nav.started then rel=target nav={started=true} else rel=rel:Lerp(target,l) end
-            local length=math.max(1.003,rel.Magnitude)
-            local size=b.kind=="station" and 85 or b.kind=="nova" and 94 or 560
-            local scale=math.min(size,695/math.max(1,length))
-            local pos=rel*scale
-            if length<1.19 and (pos-(eye.Position-center.Position)).Magnitude<scale*1.036 then
-                eye=look*C(0,1,0)
-                cam.CFrame=eye
-            end
-            local bodyFrame=center*C(pos)
-            local ref=CFrame.lookAt(eye.Position,bodyFrame.Position)
-            nav.aim=ref nav.pose=bodyFrame nav.scale=scale
-            local far=scale/80
-            if body and math.abs(far-(nav.lastScale or 1))>.003 then
-                body:ScaleTo(math.max(.005,far)) nav.lastScale=far
-            end
-            for _,p in ipairs(mote) do
-                p[1].CFrame=center*C((p[2]-f.px*80)%100-50,(p[3]-f.py*80)%100-50,(p[4]-f.pz*80)%100-50)
-            end
-            for i,p in ipairs(flames) do
-                local a=i*2.39996
-                local radius=2.9+sin(t*19+i)
-                p.CFrame=look*C(cos(a)*radius,sin(a)*radius,-14+((t*61+i*3)%18))*R(.16*sin(a),.16*cos(a),0)
-                p.Transparency=1-math.max(f.plasma,f.assist=="land" and math.max(0,1-(f.r-1)*3)*.32 or 0)*(.48+.34*sin(t*32+i))
-            end
-            for i,q in ipairs(shock) do
-                local cycle=(time/9+.49-i*.035)%1
-                q:ScaleTo(.38+cycle*8.4)
-                q:PivotTo(bodyFrame*R(.41*(i-2),.19*sin(i),time*.21)*C(0,0,cycle*102))
-            end
-        end
-        local gal
-        if cross then
-            local level=math.abs(.5-w)*2
-            gal={factor=math.clamp((level-.09)*2.2,0,1.85),alpha=ease(.12,.27,w)*(1-ease(.75,.87,w)),
-                tilt=-.39+.8*ease(.44,.56,w),x=11*sin(w*6),y=8}
-        end
-        if menu then gal={factor=.67,alpha=.59,tilt=-.54,x=-45,y=8} end
-        sky(eye,focal,t,free and b or nil,f,gal,free and nav.aim or nil)
-        local shipcf
-        if menu then
-            local wide=cam.ViewportSize.X/math.max(1,cam.ViewportSize.Y)>1.25
-            shipcf=eye*C(wide and 8 or 0,(wide and 1 or 10)+sin(t*.7)*.53,wide and -23 or -31)*R(.15,.58+math.sin(t*.26)*.23,-.31)
-        else
-            if power>.01 or route then orient=orient:Lerp(look*R(-dy*.31,-dx*.28,-dx*.59),blend) end
-            shipcf=orient
-        end
-        local hidden=C(0,2140,0)
-        local outside=not view.cockpit or menu
-        ship:PivotTo(outside and shipcf or hidden)
-        if not menu then
-            bridge:PivotTo(outside and hidden or eye)
-            exhaust:PivotTo(outside and shipcf or hidden)
-            for _,p in ipairs(nozzle) do
-                local length=1.3+power*(10+sin(t*46)) 
-                p[1].Size=V(.92,.92,length)*unit
-                p[1].CFrame=(outside and shipcf or hidden)*C(V(2.16*p[2],.27,4.78+length*.5)*unit)
-            end
-        end
-        flash.CFrame=center*C(-113,47+math.sin(t*.2)*6,-138)
-        if f and f.raiders then
-            if not enemy then enemy=M.drone(parent,{kind="dart"}) end
-            enemy:PivotTo(eye*C(13*sin(t*1.7),1+6*cos(t),-45)*R(0,pi,t))
-        elseif enemy then enemy:Destroy() enemy=nil end
-        if route then
-            if depart then
-                if w<.32 then
-                    local a=ease(0,.32,w)
-                    depart:ScaleTo(.009+.991*(1-a)^3)
-                    depart:PivotTo(center*C(-13-349*a,-27,-296-283*a)*R(.2,time*.002,0))
-                else depart:Destroy() depart=nil end
-            end
-            if f.gate then
-                local z=24+111*f.gate
-                gate:PivotTo(center*C(f.gateX*11,-f.gateY*5.3,24-z)*R(0,0,t))
-            else gate:PivotTo(hidden) end
-            for _,v in ipairs(stars) do
-                local p=v[1]
-                local len=((v[4]+time*.17)%1)
-                p.CFrame=center*C(v[3]*cos(v[2]),v[3]*sin(v[2]),-159+len*153)
-                p.Transparency=1-speed*(f.boost>0 and .51 or .035)
-            end
-        end
-        if not body then return end
-        local pose
-        if menu then
-            pose=cam.ViewportSize.X>1.25*cam.ViewportSize.Y and eye*C(112,-48,-150) or eye*C(22,99,-177)
-        elseif launch then
-            local a=ease(.04,1,w)
-            local radius=530-450*a
-            body:ScaleTo(radius/80)
-            pose=center*R(-1.39*(1-a),0,0)*C(0,0,-radius*(1.05+2.65*a))
-        elseif route then
-            local u=ease(deep and .74 or .56,1,w)
-            body:ScaleTo(.018+.982*u^3)
-            pose=center*C((1-u)*34,0,-296-(1-u)*396)
-        else
-            pose=nav.pose
-        end
-        local tilt=b.kind=="pulsar" and time*1.65 or .17
-        body:PivotTo(pose*R(0,0,tilt)*R(.12,time*.0038,0))
+        sky(eye,focal,t,b,f,gal==0 and {inside=false} or nil,ref)
+        if f.raiders then
+            if not foe then foe=M.drone(parent,{kind="dart"}) end
+            local yaw,pitch=N.aim(f)
+            local enemy=C(eye.Position)*R(0,yaw,0)*R(pitch,0,0)*C(0,0,-37-9*cos(f.duel or 0))*R(.16,pi,t*.86)
+            foe:PivotTo(enemy)
+            view.enemy=enemy.Position
+        elseif foe then foe:Destroy() foe=nil view.enemy=nil end
     end
 end
 return Space

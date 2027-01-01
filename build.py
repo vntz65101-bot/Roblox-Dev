@@ -18,7 +18,7 @@ world=cls("Workspace",Spawn=obj("SpawnLocation",Anchored=True,Neutral=True,Durat
 world["$properties"]={"Gravity":70,"StreamingEnabled":True,"StreamingMinRadius":192,"StreamingTargetRadius":640}
 shared=cls("ReplicatedStorage",Channel=cls("RemoteEvent"),
     Orbit={"$path":"../src/Orbit.lua"},Stardust={"$path":"../src/Stardust.lua"},**{n:code(n) for n in
-    ["Atlas","Quest","OrbitSim","Land","Art","Cosmos","HUD","Music","Field"]})
+    ["Atlas","Quest","OrbitSim","Land","Art","Cosmos","HUD","Navigator","Helm","Instruments","Coast","Cabin","Globe","Phenomena","Music","Field"]})
 project={"name":"Limiar","tree":cls("DataModel",Workspace=world,ReplicatedFirst=cls("ReplicatedFirst",Entrada=code("Entrada.client")),
     Lighting=obj("Lighting",Brightness=2,TimeOfDay="15:00:00",GlobalShadows=True),
     ReplicatedStorage=shared,

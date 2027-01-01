@@ -1,4 +1,5 @@
 local A=require(script.Parent:WaitForChild("Atlas"))
+local Sim=require(script.Parent:WaitForChild("OrbitSim"))
 local Q={}
 function Q.fresh()
     return {v=1,inv={0,0,0},craft={},done={},visited={earth=true},bases={},secrets={},flags={},
@@ -31,10 +32,7 @@ function Q.chapter(d)
     return 16,{"earth","free","Depois do silêncio","Explore o atlas. Procure caixas-pretas.","O universo continua aberto."}
 end
 function Q.canFly(d,b)
-    if not b or not d.craft.ship then return false end
-    if b.gal==1 then return true end
-    if b.gal==2 then return d.done.sgr==true end
-    return d.done.pulse==true and d.done.oasis==true
+    return b~=nil and d.craft.ship==true
 end
 function Q.canBuild(d,i)
     local p=A.gear[i]
@@ -70,6 +68,8 @@ end
 function Q.orbit(b)
     local kind=b.kind
     if b.land then return "Desça à superfície para explorar." end
+    local msg={magnetar="Leia o campo durante a calmaria, entre 3 e 5 R.",quasar="Mapeie os jatos de 4,5 a 7 Rs.",comet="Colha íons na esteira azul, do lado +Z.",belt="Meça a densidade entre 2,3 e 3,2 R.",giant="Registre o limbo entre 3 e 4,5 R.",dwarf="Leia o espectro de 2 a 3,5 R."}
+    if msg[kind] then return msg[kind] end
     if kind=="hole" then return "Colha 3 leituras entre 3,1 e 4,9 Rs."
     elseif kind=="gas" then return "Solte sondas entre 1,45 e 2,65 R."
     elseif kind=="pulsar" then return "Registre 3 feixes na janela azul."
@@ -81,12 +81,21 @@ function Q.orbit(b)
 end
 function Q.window(b,f)
     local kind=b.kind
-    local cycle=kind=="nova" and 9 or 4.6
+    if kind=="pulsar" then
+        local flux=Sim.signal(f)
+        return flux>.82 and f.r<=8,3,"feixe • até 8 R",flux
+    elseif kind=="magnetar" then return f.t%3.2>1.2 and f.r>=3 and f.r<=5,3,"calmaria • 3–5 R"
+    elseif kind=="comet" then return f.pz>1.1 and f.r<5,2,"cauda +Z • até 5 R"
+    elseif kind=="quasar" then return f.r>=4.5 and f.r<=7,3,"4,5 – 7 Rs"
+    elseif kind=="belt" then return f.r>=2.3 and f.r<=3.2,3,"2,3 – 3,2 R"
+    elseif kind=="giant" then return f.r>=3 and f.r<=4.5,2,"3 – 4,5 R"
+    elseif kind=="dwarf" then return f.r>=2 and f.r<=3.5,2,"2 – 3,5 R" end
+    local cycle=9
     local p=(f.t%cycle)/cycle
     if kind=="hole" then return f.r>=3.1 and f.r<=4.9,3,"3,1 – 4,9 Rs"
     elseif kind=="gas" then return f.r>=1.45 and f.r<=2.65,3,"1,45 – 2,65 R"
     elseif kind=="star" then return f.r>=2.2 and f.r<=3.3,2,"2,2 – 3,3 R"
-    elseif kind=="pulsar" or kind=="nova" then return p>=.59 and p<=.88,kind=="nova" and 1 or 3,"59 – 88%",p
+    elseif kind=="nova" then return p>=.55 and p<=.76,1,"55 – 76%",p
     else return true,1,"" end
 end
 Q.ends={

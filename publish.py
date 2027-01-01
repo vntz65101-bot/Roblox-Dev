@@ -77,6 +77,8 @@ def upload(place_id, key, mode, send=request, sleep=time.sleep):
 
 if __name__ == "__main__":
     try:
+        if os.environ.get("UPLOAD_MODE")=="publish" and os.environ.get("ROBLOX_PLACE_ID")!="10786556639":
+            raise ValueError("O destino configurado não é o mapa de teste autorizado.")
         upload(os.environ.get("ROBLOX_PLACE_ID",""), os.environ.get("ROBLOX_API_KEY",""), os.environ.get("UPLOAD_MODE","save"))
     except (RuntimeError, ValueError, OSError, ET.ParseError) as exc:
         print(f"Erro: {exc}", file=sys.stderr)

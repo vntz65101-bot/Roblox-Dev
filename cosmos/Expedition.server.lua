@@ -4,6 +4,7 @@ local Run=game:GetService("RunService")
 local A=require(Store:WaitForChild("Atlas"))
 local Q=require(Store:WaitForChild("Quest"))
 local S=require(Store:WaitForChild("OrbitSim"))
+local N=require(Store:WaitForChild("Navigator"))
 local T=require(script.Parent:WaitForChild("Landmass"))
 local net=Store:WaitForChild("Channel")
 local profiles={}
@@ -26,7 +27,7 @@ local function shield(p) return p.d.craft.shield and 175 or 110 end
 local function oxygen(p) return p.d.craft.tank and 230 or 120 end
 local function state(p)
     if not p.ready or not p.d then return end
-    send(p,"state",{mode=p.mode,d=p.d,body=p.body,origin=p.z and p.z.o or Vector3.zero,owner=isOwner(p.plr),
+    send(p,"state",{mode=p.mode,d=p.d,body=p.body,origin=p.z and p.z.o or p.pad or Vector3.zero,launch=p.pad~=nil,goal=p.goal,owner=isOwner(p.plr),
         lab=p.real~=nil,god=p.god,gravity=p.gravity,fast=p.fast,store=p.store,from=p.from,duration=p.duration,
         visit=p.visit,version=game.PlaceVersion})
 end
@@ -116,7 +117,7 @@ local function place(p,site)
 end
 local function depart(p)
     release(p)
-    p.puzzle=nil p.gather={} p.foes={} p.f=nil p.recover=0
+    p.puzzle=nil p.gather={} p.foes={} p.f=nil p.recover=0 p.pad=nil p.goal=nil p.from=nil p.duration=nil
     local r=root(p)
     if r then
         r.Anchored=true
@@ -127,12 +128,13 @@ end
 local function land(p,id)
     local b=A.bodies[id]
     if not b or not b.land then return end
+    local prepared=p.z and p.z.ready and p.z.b.id==id and p.f and p.f.descent
     depart(p)
     local visit=p.visit
     local z=T.get(b,p.real~=nil)
     p.z=z z.users=z.users+1
     p.body=id p.mode="loading"
-    state(p)
+    if not prepared then state(p) end
     task.spawn(function()
         local deadline=os.clock()+32
         while (not z.ready or not root(p)) and not z.failed and os.clock()<deadline and p.visit==visit and p.plr.Parent do task.wait(.1) end
@@ -143,7 +145,7 @@ local function land(p,id)
         local r=root(p)
         r.Anchored=true
         place(p,z.points.landing)
-        pcall(function() p.plr:RequestStreamAroundAsync(r.Position,5) end)
+        if not prepared then pcall(function() p.plr:RequestStreamAroundAsync(r.Position,5) end) end
         if p.visit~=visit or not p.plr.Parent or r~=root(p) then return end
         p.d.journey=nil p.mode="ground" p.d.home=id p.d.visited[id]=true p.air=oxygen(p) p.hp=shield(p)
         p.invul=os.clock()+4
@@ -155,25 +157,93 @@ local function land(p,id)
         state(p)
     end)
 end
+local function arrive(p)
+    local f=p.f
+    if f.r>10 or f.launch then return end
+    if not p.d.visited[p.body] then p.d.visited[p.body]=true state(p) end
+    if A.bodies[p.body].kind=="station" and not p.d.done[p.body] and not f.raiders then
+        f.raiders=3 f.enemy=104 f.duel=0 f.reload=4
+    end
+end
+local function plunge(f)
+    f.vx=f.vx*.43 f.vy=f.vy*.43 f.vz=f.vz*.43 f.speed=f.speed*.43
+end
 local function orbit(p,id,automatic)
     depart(p)
     p.d.journey=nil p.body=id p.mode="orbit" p.f=S.new(A.bodies[id])
-    p.hp=shield(p) p.d.visited[id]=true p.air=oxygen(p)
-    if automatic then S.pilot(A.bodies[id],p.f) end
-    if A.bodies[id].kind=="station" and not p.d.done[id] then p.f.raiders=3 p.f.enemy=80 end
+    p.hp=shield(p) p.air=oxygen(p)
+    if automatic then S.pilot(A.bodies[id],p.f)
+    elseif A.bodies[id].kind=="hole" or A.bodies[id].kind=="quasar" then plunge(p.f) end
+    arrive(p)
     state(p)
+end
+local function liftOff(p)
+    local pad=p.z.o
+    -- Keep the launch zone streamed around the anchored character. Move the
+    -- network focus only after the ship has cleared the cloud layer.
+    local r=root(p)
+    if r then r.Anchored=true r.CFrame=CFrame.new(pad+V(0,42,0)) end
+    p.visit=p.visit+1 p.pad=pad p.puzzle=nil
+    p.mode="orbit" p.f=S.new(A.bodies[p.body])
+    p.f.auto=true p.f.yaw=0 p.f.pitch=0
+    N.launch(A.bodies[p.body],p.f,0)
+    state(p)
+    note(p,"Ignição • arraste para olhar. Manche assume o voo.")
+end
+local function finishPad(p)
+    release(p)
+    p.pad=nil
+    local r=root(p)
+    if r then r.CFrame=CFrame.new(0,1200+p.plr.UserId%500,0) end
+end
+local function approach(p)
+    local f,b=p.f,A.bodies[p.body]
+    N.enter(f)
+    if not p.z then
+        p.z=T.get(b,p.real~=nil)
+        p.z.users=p.z.users+1
+    end
+    p.pad=p.z.o
+    local r=root(p)
+    if r then r.Anchored=true r.CFrame=CFrame.new(p.pad+V(0,42,0)) end
+    local origin=p.pad+V(0,59,0)
+    task.spawn(function() pcall(function() p.plr:RequestStreamAroundAsync(origin,8) end) end)
+    state(p)
+    note(p,"Entrada em "..b.name.." • puxe o manche para arremeter.")
 end
 local function travel(p,id,elapsed,automatic)
     local b=A.bodies[id]
-    if not b or not p.real and not Q.canFly(p.d,b) then note(p,"Rota bloqueada. Siga a campanha.") return end
-    p.from=p.body
-    p.duration=S.transit(A.bodies[p.body],b)
+    if not b or not p.real and not Q.canFly(p.d,b) then note(p,"Monte a nave primeiro.") return end
+    local old=p.d.journey
+    local f=p.f or S.new(A.bodies[p.body])
+    local trip=old and old.tx and old.to==id and old or N.plan(p.body,f,id)
+    trip.elapsed=math.clamp(elapsed or 0,0,trip.duration)
+    trip.auto=automatic==true
     depart(p)
-    p.mode="route" p.body=id p.f=S.new(b) p.hp=shield(p)
-    p.f.t=math.clamp(elapsed or 0,0,p.duration)
-    p.f.auto=automatic==true
-    p.d.journey={from=p.from,to=id,elapsed=p.f.t,auto=p.f.auto}
+    p.from=trip.from p.duration=trip.duration p.goal=id
+    p.mode="route" p.f=f p.hp=p.hp or shield(p) p.air=oxygen(p)
+    f.launch=nil f.assist=nil f.auto=true f.plasma=0 f.boost=0
+    f.tx=0 f.ty=0 f.lift=0 f.raiders=nil f.alert=nil f.enemy=nil
+    f.samples=0 f.nextSample=nil
+    p.body=N.transfer(f,trip)
+    p.d.journey=trip
     state(p)
+end
+local function cancel(p)
+    local f=p.f
+    local wasAuto=f.auto or f.assist
+    if f.launch then
+        -- Lift reserve for safe handover close to the launch rail.
+        if f.r<1.012 then f.vy=max(f.vy,.31) end
+        f.launch=nil
+    end
+    if p.mode=="route" then
+        f.boost=0
+        p.d.journey=nil p.mode="orbit" p.from=nil p.duration=nil p.visit=p.visit+1
+        state(p)
+    end
+    f.auto=false f.assist=nil f.tx=0 f.ty=0 f.lift=0
+    if wasAuto then note(p,"Controle manual") end
 end
 local function payout(p,n,msg)
     local d=p.d
@@ -197,7 +267,11 @@ local function damage(p,n)
         p.d.loss=p.d.loss+1
         p.hp=shield(p) p.air=oxygen(p) p.invul=now+5
         if p.z then place(p,p.z.points.landing) p.puzzle=nil
-        elseif p.f then orbit(p,p.body) end
+        elseif p.f then
+            p.f.wreck=true p.f.auto=false p.f.assist=nil p.f.power=0
+            p.f.raiders=nil p.f.alert=nil
+            state(p) note(p,"Nave avariada • escolha Resgate no menu.") return
+        end
         note(p,"Resgate de emergência • equipamento preservado")
         state(p)
     end
@@ -216,7 +290,7 @@ local function enemy(z,site,i,count,boss)
     local x=site.x+math.cos(a)*(boss and 0 or 47)
     local zz=site.z+math.sin(a)*(boss and 0 or 47)
     z.serial=(z.serial or 0)+1
-    local hp=boss and (z.b.id=="citadel" and 930 or 590) or 65
+    local hp=boss and (z.b.id=="citadel" and 1460 or 890) or (i%2==0 and 78 or 95)
     table.insert(z.enemies,{id=z.serial,x=x,z=zz,y=site.y+(boss and 34 or 12),hp=hp,max=hp,boss=boss,
         t=1.5+i*.41,kind=boss and "sentinel" or i%2==0 and "dart" or "eye",phase=1})
 end
@@ -233,14 +307,16 @@ local function fire(p,now)
     if now<p.cool then return end
     p.cool=now+(p.d.craft.gun and .17 or .24)
     local dmg=p.d.craft.gun and 26 or 16
-    if p.mode=="orbit" and p.f.raiders then
+    if p.mode=="orbit" and p.f.raiders and not p.f.wreck then
         local f=p.f
+        local hit=N.lock(f)
+        send(p,"laser",0,hit)
+        if not hit then return end
         f.enemy=f.enemy-dmg
-        send(p,"laser",0)
         if f.enemy<=0 then
             f.raiders=f.raiders-1 p.d.kills=p.d.kills+1
             if f.raiders<=0 then f.raiders=nil f.enemy=nil complete(p)
-            else f.enemy=90+20*(3-f.raiders) end
+            else f.enemy=106+24*(3-f.raiders) end
         end
         return
     end
@@ -266,7 +342,7 @@ local function fire(p,now)
         p.d.kills=p.d.kills+1 p.d.inv[1]=p.d.inv[1]+1 state(p)
     elseif target.boss and target.phase<3 and target.hp<target.max*(1-target.phase*.33) then
         target.phase=target.phase+1
-        for i=1,2 do enemy(z,z.battle.site,i,2,false) end
+        for i=1,3 do enemy(z,z.battle.site,i,3,false) end
     end
 end
 local function battle(z,dt)
@@ -299,7 +375,7 @@ local function battle(z,dt)
         local pos=at(p)
         if pos then
             e.t=e.t-dt
-            local charge=e.boss and 1.34 or 1.06
+            local charge=(e.boss and 1.24 or 1.06)-.09*(p.d.diff-1)
             if not e.ax and e.t<=charge then
                 e.ax=pos.X e.az=pos.Z
                 e.ay=A.zoneHeight(z.b,z.points,e.ax,e.az)
@@ -309,11 +385,17 @@ local function battle(z,dt)
                 for _,q in ipairs(nearby) do
                     local v=at(q)
                     if v and A.dist(e.ax,e.az,v.X,v.Z)<e.rad and v.Y-e.ay<16 then
-                        damage(q,e.boss and 39 or 17)
+                        damage(q,e.boss and (35+e.phase*7) or 21)
                     end
                     send(q,"strike",V(e.x,e.y,e.z),V(e.ax,e.ay+1,e.az))
                 end
-                e.ax=nil e.az=nil e.t=e.boss and (3.42-e.phase*.42) or (3.15+.29*(e.id%5))
+                e.ax=nil e.az=nil e.t=(e.boss and (3.12-e.phase*.47) or (3.05+.23*(e.id%5)))*(1.12-.1*p.d.diff)
+            elseif not e.ax and e.boss then
+                local arc=os.clock()*.44
+                local size=13+e.phase*6
+                e.x=f.site.x+math.cos(arc)*size
+                e.z=f.site.z+math.sin(arc)*size
+                e.y=f.site.y+32+8*math.sin(arc*3)
             elseif not e.ax and not e.boss then
                 local a=e.id*2.4+os.clock()*.32
                 local d=math.min(1,dt*.61)
@@ -359,7 +441,7 @@ local function groundUse(p,id,now)
     end
     if k=="landing" then
         p.air=oxygen(p) p.hp=shield(p)
-        if d.craft.ship then travel(p,p.body) else note(p,"Escudo restaurado. Construa a Íbis para decolar.") end
+        if d.craft.ship then liftOff(p) else note(p,"Escudo restaurado. Construa a Íbis para decolar.") end
         return
     elseif k=="secret" then
         if not d.secrets[p.body] then puzzle(p,k) else note(p,"Memória já recolhida.") end
@@ -406,14 +488,14 @@ local function lab(p,action,param)
     if not isOwner(p.plr) then return end
     if action=="open" and not p.real then
         p.real=p.d p.d=copy(p.d) p.god=true p.fast=true
-        if p.mode=="route" then p.f.boost=0 end
+        if p.f then p.f.boost=0 end
         if p.mode=="menu" or p.mode=="ground" then land(p,p.d.home) else state(p) end
         note(p,"ADM ativado • progresso temporário")
         return
     end
     if not p.real then return end
     if action=="close" then
-        p.d=p.real p.real=nil p.god=nil p.fast=nil p.gravity=nil
+        p.d=p.real p.real=nil p.god=nil p.fast=nil p.gravity=nil p.f=nil
         if p.d.journey then
             p.body=p.d.journey.from
             travel(p,p.d.journey.to,p.d.journey.elapsed,p.d.journey.auto)
@@ -430,6 +512,19 @@ local function lab(p,action,param)
     elseif action=="jump" and p.z and p.mode=="ground" then
         local k=Q.job(p.z.b,p.d)
         place(p,p.z.points[k] or p.z.points.landing)
+    elseif action=="launch" then
+        p.d.craft.ship=true
+        if p.mode=="ground" and p.body=="earth" then liftOff(p) return end
+        land(p,"earth") note(p,"Terra • decole na plataforma.") return
+    elseif action=="edge" then
+        p.d.craft.ship=true
+        orbit(p,"earth")
+        local f=p.f
+        local x,y,z=0,0,-38600
+        local id=N.nearest(x,y,z)
+        f.px=x f.py=y f.pz=z f.vx=0 f.vy=0 f.vz=-137/S.rate
+        N.rebase(f,"earth",id)
+        p.body=id p.goal="m31" state(p) return
     elseif action=="boss" then
         p.d.craft.ship=true p.d.craft.gun=true
         p.d.log.citadel=1 p.d.done.citadel=nil p.testBoss=true
@@ -447,20 +542,15 @@ local function lab(p,action,param)
 end
 local function sample(p)
     local b,f=A.bodies[p.body],p.f
-    if b.land then
-        f.auto=false
-        f.assist=f.assist~="land" and "land" or nil
-        f.tx=0 f.ty=0
-        note(p,f.assist and "Descida assistida • mova o manche para cancelar." or "Controle manual")
-        return
-    end
+    if f.r>11 or f.launch then note(p,"Aproxime-se do astro primeiro.") return end
+    if b.land or f.inside or f.wreck then return end
     if p.d.done[p.body] then note(p,"Dados já catalogados.") return end
     if b.kind=="nebula" then puzzle(p,"gas") return end
     if f.raiders then return end
     local good,total=Q.window(b,f)
     if not good then note(p,"Fora da janela de leitura") return end
     if f.t<(f.nextSample or 0) then return end
-    f.nextSample=f.t+(b.kind=="pulsar" and 2.7 or 1.65)
+    f.nextSample=f.t+(b.kind=="pulsar" and .57 or .48)
     f.samples=f.samples+1
     if f.samples>=total then complete(p)
     else note(p,"Dados da sonda  •  "..f.samples.."/"..total) end
@@ -477,19 +567,25 @@ local function command(plr,op,a,b)
     if now-p.counter>1 then p.counter=now p.events=0 end
     p.events=p.events+1
     if p.events>42 then return end
-    if op=="bearing" and p.mode=="orbit" then
-        if type(a)=="number" and type(b)=="number" and abs(a)<=3.15 and abs(b)<=1.57 then
-            p.f.yaw=a p.f.pitch=b
+    if op=="helm" and p.f then
+        if type(a)~="table" then return end
+        for i,limit in ipairs({1,1,1,3.15,3.15,3.15}) do
+            if type(a[i])~="number" or not (abs(a[i])<=limit) then return end
         end
-        return
-    elseif op=="steer" and p.f then
-        if type(a)=="number" and type(b)=="number" and abs(a)<=1 and abs(b)<=1 then
-            p.f.tx=a p.f.ty=b p.lastSteer=now
-            if abs(a)+abs(b)>.02 then
-                if p.f.auto then note(p,"ÍRIS   /   Controle manual.") end
-                p.f.assist=nil p.f.auto=false
+        local f=p.f
+        if f.inside or f.wreck then return end
+        if f.descent then
+            local radial=-math.sin(a[4])*math.cos(a[5])*f.nx+math.sin(a[5])*f.ny-math.cos(a[4])*math.cos(a[5])*f.nz
+            if a[2]<-.61 or f.descent<.65 and a[2]>.55 and radial>.58 then
+                f.descent=nil f.plasma=0 f.assist=nil f.vr=.46
+                f.vx,f.vy,f.vz=.46*f.nx,.46*f.ny,.46*f.nz
+                note(p,"Arremetida • controle manual")
             end
+            return
         end
+        if abs(a[1])+abs(a[2])+abs(a[3])>.001 then cancel(p) end
+        f.tx,f.ty,f.lift,f.yaw,f.pitch,f.roll=a[1],a[2],a[3],a[4],a[5],a[6]
+        p.lastSteer=now
         return
     elseif op=="fire" then fire(p,now) return end
     if now<p.action then return end
@@ -513,18 +609,24 @@ local function command(plr,op,a,b)
         end
         return
     end
-    if op=="pilot" and p.f then
+    if p.f then
         local f=p.f
-        if f.auto then
-            f.auto=false f.assist=nil f.tx=0 f.ty=0
-            note(p,"ÍRIS   /   Controle manual.")
-        elseif p.mode=="route" then
-            f.auto=true note(p,"ÍRIS   /   Assumi a rota e a aproximação.")
-        elseif S.pilot(A.bodies[p.body],f) then
-            note(p,"ÍRIS   /   Assumi os motores. Pode olhar em volta.")
-        else note(p,"Abaixo de 3 Rs • controle manual") end
-        if p.d.journey then p.d.journey.auto=f.auto end
-        return
+        if op=="fast" and p.real then
+            f.boost=f.boost==0 and 4 or f.boost==4 and 16 or 0
+            return
+        elseif f.inside or f.wreck then
+            if op=="recover" then land(p,p.d.home) end
+            return
+        elseif f.descent then return
+        elseif op=="pilot" then
+            if f.auto or f.assist then cancel(p)
+            elseif (A.bodies[p.body].kind=="hole" or A.bodies[p.body].kind=="quasar") and f.r<3 then
+                note(p,"Abaixo de 3 Rs • controle manual")
+            elseif p.goal and (p.goal~=p.body or f.r>10) then travel(p,p.goal,0,true)
+            elseif f.r>10 then note(p,"Marque um destino no Atlas.")
+            elseif S.pilot(A.bodies[p.body],f) then note(p,"ÍRIS • aproximação assistida") end
+            return
+        elseif op=="brake" then cancel(p) f.assist="brake" return end
     end
     if op=="solve" then solve(p,a) return end
     if p.mode=="ground" then
@@ -546,68 +648,111 @@ local function command(plr,op,a,b)
         end
     elseif p.mode=="orbit" then
         local f=p.f
-        if op=="go" and type(a)=="string" and a~=p.body then
-            if A.bodies[p.body].kind=="hole" and f.r<3 then note(p,"Saia de 3 Rs para engatar a dobra.") return end
-            travel(p,a,0,b==true)
-        elseif op=="brake" then f.auto=false f.assist="brake" f.tx=0 f.ty=0
-        elseif op=="hold" then
+        if (op=="go" or op=="mark") and type(a)=="string" and A.bodies[a] then
+            if op=="mark" then
+                p.goal=a state(p) note(p,"GPS • "..A.bodies[a].name) return
+            end
+            if f.launch then note(p,"Espere a inserção orbital ou assuma o manche.") return end
+            if (A.bodies[p.body].kind=="hole" or A.bodies[p.body].kind=="quasar") and f.r<3 then note(p,"Abaixo de 3 Rs • controle manual") return end
+            if a~=p.body or f.r>10 then travel(p,a,0,b==true) end
+        elseif op=="hold" and f.r<12 and not f.launch then
             f.auto=false
-            if S.hold(A.bodies[p.body],f) then note(p,"Manobra de circularização iniciada.") else note(p,"Dentro da órbita estável mínima!") end
+            if S.hold(A.bodies[p.body],f) then note(p,"Circularizando") else note(p,"Órbita instável") end
         elseif op=="use" then sample(p)
         elseif op=="dash" and now>=p.dash then
-            p.dash=now+3 p.invul=now+.89
+            p.dash=now+3 p.invul=now+.72 send(p,"evade")
         end
-    elseif p.mode=="route" and p.real and op=="fast" then p.f.boost=p.f.boost==0 and 4 or p.f.boost==4 and 16 or 0 end
+    end
 end
 net.OnServerEvent:Connect(command)
 local function tick(p,dt,now)
     if not p.d or not p.ready or p.mode=="loading" or p.mode=="menu" then return end
     local f,z=p.f,p.z
-    if f and now-p.lastSteer>.6 then f.tx=0 f.ty=0 end
-    if p.mode=="route" then
-        f.t=f.t+dt*max(1,f.boost)
-        p.d.journey.elapsed=f.t
-        p.d.journey.auto=f.auto
-        if f.auto then
-            f.tx=math.clamp(((f.gate and f.gateX or 0)-f.x)*2,-1,1)
-            f.ty=math.clamp(((f.gate and f.gateY or 0)-f.y)*2,-1,1)
-        end
-        f.vx=f.vx+(f.tx*1.5-f.vx)*dt*4
-        f.vy=f.vy+(f.ty*1.5-f.vy)*dt*4
-        f.x=math.clamp(f.x+f.vx*dt,-1,1)
-        f.y=math.clamp(f.y+f.vy*dt,-1,1)
-        if p.from~=p.body and f.boost==0 and f.t>p.duration*.22 and f.t<p.duration*.84 and f.t%123>120 then
-            local n=math.floor(f.t/3)
-            f.gateX=.68*math.sin(n*17+p.visit)
-            f.gateY=.59*math.cos(n*13)
-            f.gate=1-f.t%3/3
-            if f.gate<.13 and f.checked~=n then
-                f.checked=n
-                if A.dist(f.x,f.y,f.gateX,f.gateY)<.45 then
-                    p.d.inv[3]=p.d.inv[3]+1
-                    state(p) note(p,"Anel de coleta  •  +1 célula")
-                end
+    if f and now-p.lastSteer>.52 then f.tx=0 f.ty=0 f.lift=0 end
+    if f then
+        local id=p.body
+        local b=A.bodies[id]
+        local duration=dt*max(1,f.boost)
+        local alive,result=true,nil
+        if p.mode=="route" then
+            local trip=p.d.journey
+            p.d.journey.elapsed=min(trip.duration,trip.elapsed+duration)
+            f.t=f.t+duration*S.rate
+            local near,arrived=N.transfer(f,trip)
+            p.body=near
+            if arrived then
+                p.mode="orbit" p.visit=p.visit+1 p.d.journey=nil p.from=nil p.duration=nil
+                f.boost=0
+                if trip.auto then S.pilot(A.bodies[near],f)
+                elseif A.bodies[near].kind=="hole" or A.bodies[near].kind=="quasar" then plunge(f) end
+                state(p)
+            elseif near~=id then state(p) end
+        elseif f.inside or f.wreck then
+            f.t=f.t+duration*S.rate
+            if f.inside then
+                f.inside=f.inside+duration
+                f.r=1/(1+f.inside*.092)
+                f.px,f.py,f.pz=f.nx*f.r,f.ny*f.r,f.nz*f.r
             end
-        else f.gate=nil end
-        if f.t>=p.duration then orbit(p,p.body,f.auto and p.from~=p.body) return end
-    elseif p.mode=="orbit" then
-        local b=A.bodies[p.body]
-        local alive,result=S.step(b,f,dt*S.rate)
-        if result=="land" then land(p,b.id) return end
-        if not alive then
-            p.d.loss=p.d.loss+1
-            orbit(p,b.id)
-            note(p,b.kind=="hole" and "Horizonte cruzado • nave perdida. Réplica enviada." or "Impacto • reduza a velocidade ou use o pouso assistido.")
-            send(p,"hit") return
+        elseif f.descent then
+            if N.descend(b,f,duration) then land(p,p.body) return end
+        elseif f.launch then
+            N.launch(b,f,f.launch+duration)
+            if not f.launch then
+                f.boost=0 note(p,"Órbita livre • arraste para olhar, manche para acelerar.")
+            end
+        else
+            local remaining=duration
+            while remaining>.00001 do
+                local step=min(.1,remaining)
+                remaining=remaining-step
+                b=A.bodies[p.body]
+                if (f.r>8 and (not f.assist or f.assist=="brake")) or f.speed*S.rate>6 then
+                    p.body,alive=N.cruise(p.body,f,step)
+                else
+                    local infall=(b.kind=="hole" or b.kind=="quasar") and not f.auto
+                    alive,result=S.step(b,f,step*S.rate*(infall and 2 or 1))
+                end
+                if not alive or result or A.bodies[p.body].land and f.r<1.043 and f.vr<-.009 then break end
+            end
+            b=A.bodies[p.body]
+            if b.land and (result=="land" or not alive or f.r<1.043 and f.vr<-.009) then
+                approach(p)
+            elseif not alive then
+                local hole=b.kind=="hole" or b.kind=="quasar"
+                f.assist=nil f.auto=false f.power=0 f.boost=0 f.clock=0 f.plasma=0 f.heat=0
+                f.nx,f.ny,f.nz=N.unit(f.px,f.py,f.pz)
+                f.px,f.py,f.pz=f.nx,f.ny,f.nz
+                f.r=1 f.vx=0 f.vy=0 f.vz=0 f.speed=0 f.vr=0
+                if hole then
+                    f.inside=0
+                    note(p,"Horizonte cruzado • transmissão perdida")
+                else
+                    f.wreck=true p.d.loss=p.d.loss+1
+                    note(p,"Sinal perdido • escolha Resgate no menu da nave.")
+                end
+                state(p)
+            end
+            if p.body~=id then state(p) end
         end
-        local hot=f.plasma>.62 or (b.kind=="star" and f.r<2.22) or (b.kind=="gas" and f.r<1.46) or (b.kind=="hole" and f.r<3)
-        f.heat=math.clamp(f.heat+dt*(hot and 33 or -18),0,100)
-        if f.heat>=95 then damage(p,dt*15) end
-        if f.raiders then
-            f.alert=f.t%3.8>2.55
-            if f.t>3.8*(1+(f.shots or 0)) then
-                f.shots=(f.shots or 0)+1
-                damage(p,26)
+        b=A.bodies[p.body]
+        if p.pad and not f.descent and (f.r-1)*S.radiusKm(b)>5 then finishPad(p) end
+        if p.mode=="orbit" and not f.wreck and not f.inside and not f.descent and not f.launch then
+            arrive(p)
+            local hot=f.plasma>.62 or ((b.kind=="star" or b.kind=="giant") and f.r<2.22) or (b.kind=="gas" and f.r<1.46) or
+                 (b.kind=="magnetar" and f.r<4 and f.t%3.2<.68)
+            f.heat=math.clamp(f.heat+dt*(hot and 33 or -18),0,100)
+            if f.heat>=95 then damage(p,dt*15) end
+            if f.raiders and f.r>12 then f.raiders=nil f.alert=nil f.enemy=nil end
+            if f.raiders then
+                f.duel=f.duel+dt
+                f.reload=f.reload-dt
+                f.alert=f.reload<1.12
+                if f.reload<=0 then
+                    f.reload=3.92-.23*p.d.diff
+                    if abs(f.tx)>.62 or abs(f.lift or 0)>.62 then note(p,"Disparo desviado")
+                    else damage(p,32) end
+                end
             end
         end
         if p.f~=f then return end
@@ -628,7 +773,7 @@ local function tick(p,dt,now)
         if now>p.forceTime then gravity(p) p.forceTime=now+.8 end
     end
     send(p,"tick",{visit=p.visit,hp=p.hp,max=shield(p),air=p.air,cap=oxygen(p),dash=max(0,p.dash-now),f=f,
-        enemies=z and z.enemies or {},wave=z and z.battle and z.battle.wave or 0})
+        enemies=not f and z and z.enemies or {},wave=z and z.battle and z.battle.wave or 0})
 end
 local budget=0
 Run.Heartbeat:Connect(function(dt)

@@ -23,15 +23,15 @@ end
 local palette={
     pearl={rgb(203,206,255),1.36,"",0,.95,true},
     dust={rgb(186,184,255),1.32,"",0,.85,true},
-    ice={rgb(89,157,255),1.35,"",0,.87,true},
+    ice={rgb(255,191,108),1.35,"",0,.87,true},
     white={rgb(255,239,255),1.93,"",0,.95},
-    pink={rgb(251,43,229),1.15,"",0,.82,true},
-    indigo={rgb(88,54,255),1.12,"",0,.89,true},
+    pink={rgb(255,129,54),1.15,"",0,.82,true},
+    indigo={rgb(195,65,29),1.12,"",0,.89,true},
     plasma={rgb(165,148,255),1.13,"",0,.34},
-    azure={rgb(48,49,205),.98,"",0,.32},
+    azure={rgb(199,84,39),.98,"",0,.32},
     ultra={rgb(145,21,226),1.03,"",0,.33},
-    mistBlue={rgb(34,84,253),1.34,SMOKE,0,.72,true},
-    mistViolet={rgb(154,59,251),1.29,SMOKE,0,.70,true},
+    mistBlue={rgb(34,84,253),1.34,"",0,.29,true},
+    mistViolet={rgb(154,59,251),1.29,"",0,.24,true},
     cloudIce={rgb(84,155,255),1.24,SMOKE,0,.73,true},
     pearlFog={rgb(213,192,255),1.64,SMOKE,0,.84,true},
     flare={rgb(198,185,255),1.82,"",0,.99,true},
@@ -103,49 +103,46 @@ local function poolFor(parent)
     return frame,warm
 end
 
-local function nightSky(parent,rand,face)
-    local screen=part(parent,"DeepSky")
-    screen.Size=V(1820,1820,.06)
-    local gui=new("SurfaceGui",screen,{Face=Enum.NormalId.Back,LightInfluence=0,
-        SizingMode=Enum.SurfaceGuiSizingMode.FixedSize,CanvasSize=Vector2.new(3100,1400),
-        Brightness=1,Enabled=false,AlwaysOnTop=false})
-    local sky=new("Frame",gui,{BorderSizePixel=0,Size=UDim2.fromScale(1,1),BackgroundColor3=rgb(0,1,4)})
-    local function cloud(x,y,d,c,transparency)
-        new("ImageLabel",sky,{AnchorPoint=Vector2.new(.5,.5),BackgroundTransparency=1,
-            Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(d*(.55+rand()*.63),d),
-            Image=SMOKE,Rotation=rand()*360,ImageColor3=c,ImageTransparency=transparency})
+-- Opaque sky faces lie outside the projection volume. Point stars sit on
+-- a sphere, so there is no rectangular nebula moving with the camera.
+local function skyDome(parent)
+    local M=require(script.Parent:WaitForChild("Art"))
+    local model=M.group(parent,"Zênite")
+    local rng=Orbit.stream(1945039)
+    for i=1,6 do
+        local q=i==5 and angles(pi/2,0,0) or i==6 and angles(-pi/2,0,0) or angles(0,(i-1)*pi/2,0)
+        local wall=M.box(model,q*CF(0,0,-995),V(2001,2001,1),0x010205,Enum.Material.Neon)
+        wall.CastShadow=false
     end
-    local tones={rgb(25,14,106),rgb(8,29,184),rgb(25,81,244),rgb(73,42,181),rgb(48,153,255)}
-    for i=1,(face==1 and 127 or 34) do
-        local a=(rand()-.5)*2450
-        local y=706-.43*a+107*sin(a*.005+1.2)+(rand()+rand()-1)*215
-        local d=i<=52 and 200+rand()*417 or 54+rand()*203
-        local color=tones[i<=52 and i%2+1 or i%5+1]
-        if i%7==0 then color=rgb(0,2,16) end
-        cloud(1550+a,y,d,color,.69+.27*rand())
+    local function point(x,y,z,d,color,tr)
+        M.ball(model,CF(x,y,z),d,color,Enum.Material.Neon,tr)
     end
-    for i=1,(face==1 and 512 or 209) do
-        local w=1.19+rand()^6*2.8
-        local x,y=rand()*3100,rand()*1400
-        if w>3.8 then cloud(x,y,28,rgb(109,83,255),.28) end
-        new("Frame",sky,{BorderSizePixel=0,Position=UDim2.fromOffset(x,y),
-            Size=UDim2.fromOffset(w,w),BackgroundColor3=i%3==0 and rgb(114,165,255) or rgb(238,223,255),
-            BackgroundTransparency=.045+rand()*.52})
+    for i=1,485 do
+        local h=2*rng()-1
+        local a=rng()*pi*2
+        local rd=897*math.sqrt(1-h*h)
+        local diameter=.64+1.99*rng()^5
+        point(cos(a)*rd,h*897,sin(a)*rd,diameter,i%9==0 and 0xfcd3ae or i%3==0 and 0xb5ceff or 0xd8dded,.17+rng()*.53)
     end
-    return function(s,cam,focal)
-        local on=s.night>.71
-        screen.Transparency=1-s.night
-        if s.night>.001 then
-            screen.CFrame=CF(cam.Position)*angles(face==5 and pi/2 or face==6 and -pi/2 or 0,face<=4 and (face-1)*pi/2 or 0,0)*CF(0,0,-905)
+    local band=M.group(parent,"Disco local")
+    for i=1,354 do
+        local a=rng()*2*pi
+        local h=(rng()+rng()+rng()-1.5)*.31+.06*sin(3*a)
+        local p=angles(.3,0,-.34)*angles(0,a,0)*angles(h,0,0)*CF(0,0,-906)
+        M.ball(band,p,.65+1.4*rng(),i%5==0 and 0xedd1ac or 0xbcd3ff,Enum.Material.Neon,.52+rng()*.37)
+    end
+    local last,was,bandLast=nil,true,nil
+    return function(cam,inside)
+        local p=cam.Position
+        if not last or (p-last).Magnitude>9 then
+            model:PivotTo(CF(p)) last=p
         end
-        if gui.Enabled~=on then gui.Enabled=on end
-        if on then
-            sky.BackgroundTransparency=1-s.night
-            gui.Brightness=ease(.71,1,s.night)*(1.4-1.04*s.tunnel+.34*s.blast+.09*s.glow)
+        if inside~=was or inside and not band.Parent then
+            band.Parent=inside and parent or nil was=inside
         end
-    end
+        if inside and bandLast~=last then band:PivotTo(CF(last)) bandLast=last end
+    end,band
 end
-
 -- The burst is coloured gas in projection, with a short hot core and a
 -- much longer expanding cloud. Alpha compositing puts a ceiling on highlights.
 local function supernova(parent,random)
@@ -196,12 +193,12 @@ end
 -- Its apparent radius follows the orbit. There is no trigger to create one.
 local F={}
 function F.new(parent,seed)
-    local sky={}
-    for i=1,6 do sky[i]=nightSky(parent,Orbit.stream(seed+i*99),i) end
-    local field,render,bank,core,nova
+    local sky,band=skyDome(parent)
+    if parent.Destroying then parent.Destroying:Connect(function() band:Destroy() end) end
+    local field,render,bank,core,nova,cloud
     local dust
     return function(cam,focal,time,b,f,gal,aim)
-        local hole=b and b.kind=="hole"
+        local hole=b and (b.kind=="hole" or b.kind=="quasar")
         local burst=b and b.kind=="nova"
         local t=f and f.t or 0
         local cycle=(t%9)/9
@@ -209,26 +206,35 @@ function F.new(parent,seed)
         s.time=time s.cx=0 s.cy=0 s.night=1 s.glow=0
         s.tunnel=hole and math.clamp((2.2-f.r)*.67,0,.83) or 0
         s.blast=burst and ease(.46,.64,cycle)*(1-ease(.69,.94,cycle)) or 0
-        for _,face in ipairs(sky) do face(s,cam,focal) end
+        sky(cam,not gal or gal.inside==true)
+        local eye=cam
         cam=aim or cam
-        if gal then
+        if gal and gal.factor then
             if not dust then dust=Dust.new(parent,Orbit.stream(seed+134)) end
             local phase=Orbit.at(5)
             phase.time=time*.095
             phase.theta=gal.tilt phase.cx=gal.x phase.cy=gal.y
             phase.grow=gal.factor phase.fold=.31 phase.birth=gal.alpha
-            dust(phase,cam,focal)
+            dust(phase,gal.aim or cam,focal)
         end
-        if not hole and not burst then return end
+        if not hole and not burst or f and f.r>48 then
+            if field then
+                field:Destroy() core:Destroy() field=nil core=nil
+                if cloud then cloud:Destroy() cloud=nil nova=nil end
+            end
+            return
+        end
         if not field then
             bank=Orbit.seed()
             field=part(parent,"Curvatura")
             render=poolFor(field)
             core=part(parent,"Singularidade")
             core.Shape=Enum.PartType.Cylinder
-            if burst then nova=supernova(parent,Orbit.stream(17361)) end
+            if burst then cloud=Instance.new("Folder") cloud.Parent=parent nova=supernova(cloud,Orbit.stream(17361)) end
         end
+        local inside=f and f.inside
         local center=cam*CF(0,0,-focal)
+        if inside then center=eye*CF(0,0,-focal) end
         field.CFrame=center
         s.fold=1 s.birth=0 s.disk=hole and 1 or 0
         s.radius=hole and math.clamp(focal*1.31/math.sqrt(math.max(.03,f.r*f.r-1)),1,84) or 0
@@ -241,7 +247,11 @@ function F.new(parent,seed)
             s.time=14.89+math.clamp((cycle-.48)*3.4,0,1.55)
             nova(s,cam,focal)
         end
-        render(s,bank,.82)
+        if inside then
+            core.Transparency=1
+            s.tunnel=1 s.radius=0 s.disk=0 s.time=19+inside*.22
+        end
+        render(s,bank,.53)
     end
 end
 return F
