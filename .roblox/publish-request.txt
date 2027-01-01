@@ -1,1 +1,1 @@
-Solicitação 001: publicar a versão de teste no mapa configurado, conforme autorização. Não alterar a audiência da experiência.
+Solicitação 002: atualizar somente o mesmo mapa de teste com a base branca, o botão FARMAR AURA e a sequência de efeitos solicitados. Preservar a audiência atual.
