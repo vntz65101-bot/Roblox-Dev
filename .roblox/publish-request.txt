@@ -1,1 +1,1 @@
-Solicitação 008: atualizar LIMIAR • Mar de fundo no mesmo mapa de teste 10786556639, sem alterar a audiência. Voo livre, reentrada sem botão, travessia do horizonte e cabine GPS. Versão anterior em arquivo/limiar-r8.
+Solicitação 009 — Atualizar LIMIAR • V10 • Além das Nuvens no mesmo mapa de teste 10786556639, mantendo a audiência atual. Nova Íbis, atmosfera, reentrada contínua, modo cinema e controles de voo. Versão anterior em arquivo/limiar-r9.
